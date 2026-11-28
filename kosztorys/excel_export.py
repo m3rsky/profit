@@ -102,7 +102,7 @@ def generate_excel(quote) -> BytesIO:
 
     # ── Dane wejściowe ──────────────────────────────────────────────────────
     ws.row_dimensions[3].height = 18
-    merge_write(3, 1, 3, f'{quote.cabinet_type.code}', bold=True, bg=C_SUBHEAD, fg=C_WHITE, size=11)
+    w(3, 1, f'{quote.cabinet_type.code}', bold=True, bg=C_SUBHEAD, fg=C_WHITE, size=11)
     w(3, 2, 'szer.', bold=True, bg=C_SUBHEAD, fg=C_WHITE, align='center')
     w(3, 3, 'wys.', bold=True, bg=C_SUBHEAD, fg=C_WHITE, align='center')
     w(3, 4, 'głęb.', bold=True, bg=C_SUBHEAD, fg=C_WHITE, align='center')
