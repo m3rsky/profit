@@ -972,7 +972,7 @@ function initTools() {
       setOffsets: (id, offsets) => api(MEAS_EDIT_URL.replace('/0/', '/' + id + '/'), { offsets }),
     },
     flatMapper: (part, K) => { const key = part + ':' + K; if (!unfoldCache.has(key)) unfoldCache.set(key, ctx.safeUnfold(part, K)); return unfoldCache.get(key); },
-    safeUnfold: (i, K) => { try { return G.unfoldSheet(getGeom(i), { K }); } catch (e) { return { ok: false, errors: ['Błąd obliczeń: ' + e.message], warnings: [] }; } },
+    safeUnfold: (i, K) => { try { return G.unfoldSheet(getGeom(i), { K }); } catch (e) { return { ok: false, errors: ['Nie udało się rozwinąć blachy. Szczegóły: ' + e.message], warnings: [] }; } },
   };
   measure = initMeasure(ctx);
   ctx.measure = measure;
@@ -1075,7 +1075,7 @@ async function load() {
       `siatka ${((timing.build - timing.edges) / 1000).toFixed(1)} s, krawędzie ${(timing.edges / 1000).toFixed(1)} s)`;
   } catch (err) {
     info.innerHTML = '<span class="err"></span>';
-    info.firstChild.textContent = 'Błąd: ' + err.message;
+    info.firstChild.textContent = 'Nie udało się otworzyć modelu. Odśwież stronę. Szczegóły: ' + err.message;
     hint.style.display = 'none';
   } finally {
     busy.classList.remove('show');

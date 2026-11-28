@@ -6,7 +6,7 @@
 <style>
 .prod-wrap { overflow: auto; max-height: calc(100vh - 290px); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; }
 table.prod-table { border-collapse: separate; border-spacing: 0; font-size: 0.858rem; min-width: 100%; }
-table.prod-table th, table.prod-table td { padding: 4px 8px; border-bottom: 1px solid var(--border, #e2e8f0); border-right: 1px solid var(--border, #e2e8f0); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+table.prod-table th, table.prod-table td { padding: 4px 6px; border-bottom: 1px solid var(--border, #e2e8f0); border-right: 1px solid var(--border, #e2e8f0); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 table.prod-table thead th { position: sticky; top: 0; background: var(--card-bg, #f8fafc); z-index: 3; text-align: left; font-weight: 600; }
 table.prod-table td.pc { cursor: cell; min-width: 46px; }
 table.prod-table td.pc:hover { background: var(--info-bg, #eff6ff); }
@@ -16,8 +16,18 @@ table.prod-table td.sel { position: sticky; left: 0; background: var(--card-bg, 
 table.prod-table thead th.sel { z-index: 4; }
 table.prod-table tr.saved td.pc.flash { background: var(--success-bg, #f0fdf4); }
 .prod-rownum { color: var(--text-muted, #64748b); font-size: 0.858rem; }
-.prod-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .75rem 0; }
+.prod-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
 .prod-qa a, .prod-qa span { text-decoration: none; }
+/* Zwarty nagłówek i filtry: jak najwięcej wierszy arkusza na ekranie */
+@media (min-width: 769px) {
+  .page-header.sheet-head { padding: 6px 14px; margin-bottom: 8px; gap: 8px; }
+  .sheet-head .sheet-switch { margin: 2px 0; }
+  .filter-bar.sheet-filters { padding-top: 8px; padding-bottom: 8px; margin-bottom: 0; row-gap: 6px; }
+}
+@media (max-width: 768px) {
+  .page-header.sheet-head .page-header-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .page-header.sheet-head .page-header-actions .btn { width: 100%; min-height: 48px; justify-content: center; padding: 4px 8px !important; }
+}
 table.prod-table thead th.colhead { cursor: pointer; }
 table.prod-table thead th.colhead.drag-src { opacity: .4; }
 table.prod-table thead th.colhead.drop-left { box-shadow: inset 3px 0 0 var(--primary, #2563eb); }
@@ -43,7 +53,7 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header sheet-head">
   <div>
     <h1 class="page-title"><i class="bi bi-table"></i> {{ sheet.name }}</h1>
     {% if sheet_nav|length > 1 %}
@@ -72,7 +82,7 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
   </div>
 </div>
 
-<form method="get" class="filter-bar filter-bar--rows" style="margin-top:.75rem;">
+<form method="get" class="filter-bar filter-bar--rows sheet-filters">
 {% if has_dates %}
   <div class="filter-row" style="gap:.5rem;align-items:center;flex-wrap:wrap;">
     <label class="text-muted" style="font-size:0.858rem;">Data od

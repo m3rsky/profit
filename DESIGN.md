@@ -93,6 +93,11 @@ Czcionka systemowa: `'Segoe UI', system-ui, -apple-system, sans-serif`. Bez czci
 - Szanuj ustawienie ograniczonego ruchu (`prefers-reduced-motion`).
 - Ramki, numery i etykiety tylko wtedy, gdy coś informują.
 
+## 8a. Szerokie tabele
+
+- Tabela z wieloma kolumnami dostaje klasę `table-scroll`: na wąskim ekranie przewija się w bok, zamiast ściskać kolumny i łamać słowa. Alternatywą jest układ kart (`tbl-cards`).
+- Po zmianie tabeli sprawdź na telefonie, czy nagłówki nie nachodzą na siebie.
+
 ## 9. Zasady dla kodu
 
 - Najpierw użyj istniejącej klasy, dopiero potem twórz nową.

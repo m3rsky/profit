@@ -853,7 +853,9 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
           catch (parseErr) {
             // Serwer zwrócił coś innego niż JSON (np. stronę błędu spoza tego
             // endpointu) — pokaż status zamiast milczącego "Błąd połączenia".
-            throw new Error('Nieoczekiwana odpowiedź serwera (HTTP ' + r.status + ').');
+            const failure = new Error('Serwer zwrócił nieoczekiwaną odpowiedź (HTTP ' + r.status + '). Spróbuj ponownie.');
+            failure.fromServer = true;
+            throw failure;
           }
           return { ok: r.ok, status: r.status, d: d };
         });
@@ -877,7 +879,8 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
       })
       .catch(function (err) {
         submitBtn.disabled = false;
-        errBox.textContent = err && err.message ? err.message : 'Błąd połączenia (sieć/serwer niedostępny).';
+        errBox.textContent = err && err.fromServer
+          ? err.message : 'Nie utworzono QAR. Sprawdź połączenie i spróbuj ponownie.';
         errBox.hidden = false;
         console.error('Zgłoszenie QAR z punktu kontrolnego nie powiodło się:', err);
       });

@@ -7,7 +7,7 @@
     var opts = { method: 'POST', headers: { 'X-CSRF-Token': csrf() }, credentials: 'same-origin' };
     if (isForm) { opts.body = body; }
     else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-    return fetch(url, opts).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Błąd serwera.' }; }); });
+    return fetch(url, opts).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Serwer zwrócił błąd. Odśwież stronę i spróbuj ponownie.' }; }); });
   }
 
   function toast(text) {
