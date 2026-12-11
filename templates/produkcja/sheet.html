@@ -6,7 +6,7 @@
 <style>
 .prod-wrap { overflow: auto; max-height: calc(100vh - 290px); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; }
 table.prod-table { border-collapse: separate; border-spacing: 0; font-size: 0.858rem; min-width: 100%; }
-table.prod-table th, table.prod-table td { padding: 4px 6px; border-bottom: 1px solid var(--border, #e2e8f0); border-right: 1px solid var(--border, #e2e8f0); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+table.prod-table th, table.prod-table td { padding: 3px 6px; line-height: 1.3; border-bottom: 1px solid var(--border, #e2e8f0); border-right: 1px solid var(--border, #e2e8f0); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 table.prod-table thead th { position: sticky; top: 0; background: var(--card-bg, #f8fafc); z-index: 3; text-align: left; font-weight: 600; }
 table.prod-table td.pc { cursor: cell; min-width: 46px; }
 table.prod-table td.pc:hover { background: var(--info-bg, #eff6ff); }
@@ -19,10 +19,22 @@ table.prod-table tr.saved td.pc.flash { background: var(--success-bg, #f0fdf4); 
 .prod-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
 .prod-qa a, .prod-qa span { text-decoration: none; }
 /* Zwarty nagłówek i filtry: jak najwięcej wierszy arkusza na ekranie */
+.sheet-help { position: relative; display: inline-block; }
+.sheet-help summary { cursor: pointer; color: var(--text-muted, #64748b); font-size: 0.858rem; list-style: none; }
+.sheet-help summary::-webkit-details-marker { display: none; }
+.sheet-help p { position: absolute; z-index: 15; top: 100%; left: 0; width: min(560px, 80vw); margin: 4px 0 0; padding: 10px 12px; background: var(--card-bg, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); font-size: 0.858rem; color: var(--text, #0f172a); }
+.sheet-focus-name { display: none; }
+body.sheet-focus .sheet-head, body.sheet-focus .sheet-filters { display: none; }
+body.sheet-focus .sheet-focus-name { display: inline; }
 @media (min-width: 769px) {
-  .page-header.sheet-head { padding: 6px 14px; margin-bottom: 8px; gap: 8px; }
-  .sheet-head .sheet-switch { margin: 2px 0; }
-  .filter-bar.sheet-filters { padding-top: 8px; padding-bottom: 8px; margin-bottom: 0; row-gap: 6px; }
+  .page-header.sheet-head { padding: 6px 14px; margin-bottom: 8px; gap: 8px; align-items: center; }
+  .sheet-head-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .sheet-head-main .page-title { margin: 0; }
+  .sheet-head .sheet-switch { margin: 0 !important; }
+  .filter-bar.sheet-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; margin-bottom: 0; }
+  .sheet-filters .ls-row { flex: 1 1 380px; margin: 0; }
+  .sheet-filters .ls-more, .sheet-filters .ls-more .filter-row { display: contents; }
+  .sheet-filters .filter-select { flex: 0 1 190px; min-width: 0; }
 }
 @media (max-width: 768px) {
   .page-header.sheet-head .page-header-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -54,7 +66,7 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
 
 {% block content %}
 <div class="page-header sheet-head">
-  <div>
+  <div class="sheet-head-main">
     <h1 class="page-title"><i class="bi bi-table"></i> {{ sheet.name }}</h1>
     {% if sheet_nav|length > 1 %}
     {% set idx = sheet_nav|map(attribute=0)|list %}
@@ -67,7 +79,11 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
       {% if pos >= 0 and pos < sheet_nav|length - 1 %}<a class="btn btn-ghost btn-sm" href="{{ nav_urls[sheet_nav[pos + 1][0]] }}" title="Następny arkusz: {{ sheet_nav[pos + 1][1] }}"><i class="bi bi-chevron-right"></i></a>{% endif %}
     </div>
     {% endif %}
-    <span class="text-muted" style="font-size:0.858rem;">{{ pag.total }} zleceń{% if q %} dla „{{ q }}”{% endif %}{% if has_dates %} (data {% if date_from or date_to %}{{ date_from or '...' }} do {{ date_to or '...' }}{% else %}z wszystkich dat{% endif %}){% endif %}. Kliknij komórkę, aby ją edytować (Enter zapisuje, Esc anuluje). Szare kolumny liczy Excel. Kliknij nagłówek kolumny, aby zmienić jej nazwę (dla wszystkich) lub ukryć ją (tylko u Ciebie).</span>
+    <span class="text-muted" style="font-size:0.858rem;">{{ pag.total }} zleceń{% if q %} dla „{{ q }}”{% endif %}{% if has_dates %} (data {% if date_from or date_to %}{{ date_from or '...' }} do {{ date_to or '...' }}{% else %}z wszystkich dat{% endif %}){% endif %}</span>
+    <details class="sheet-help">
+      <summary><i class="bi bi-info-circle"></i> Jak edytować</summary>
+      <p>Kliknij komórkę, aby ją edytować (Enter zapisuje, Esc anuluje). Szare kolumny liczy Excel. Kliknij nagłówek kolumny, aby zmienić jej nazwę (dla wszystkich) lub ukryć ją (tylko u Ciebie).</p>
+    </details>
   </div>
   <div class="page-header-actions">
     <a href="{{ url_for('produkcja.index', lista=1) }}" class="btn btn-ghost"><i class="bi bi-arrow-left"></i> Arkusze</a>
@@ -119,6 +135,7 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
 <form method="post" id="rows-form">
   <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
   <div class="prod-bar">
+    <strong class="sheet-focus-name">{{ sheet.name }} ({{ pag.total }})</strong>
     <button type="submit" class="btn btn-primary btn-sm" formaction="{{ url_for('produkcja.create_checklists', sheet_id=sheet.id) }}">
       <i class="bi bi-clipboard-check"></i> Utwórz listy kontrolne
     </button>
@@ -133,6 +150,9 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
       <i class="bi bi-layout-three-columns"></i> {% if show_empty %}Ukryj puste kolumny ({{ empty_count }}){% else %}Puste kolumny ukryte ({{ empty_count }}), pokaż{% endif %}
     </a>
     {% endif %}
+    <button type="button" class="btn btn-outline btn-sm" id="sheet-focus" aria-pressed="false" title="Ukrywa nagłówek i filtry, żeby tabela miała więcej miejsca">
+      <i class="bi bi-arrows-fullscreen"></i> <span>Więcej miejsca</span>
+    </button>
     {% if hidden or hidden_fixed or custom_order %}
     <details class="prod-hidden">
       <summary class="btn btn-outline btn-sm"><i class="bi bi-eye-slash"></i> Kolumny{% if hidden or hidden_fixed %}: ukryte {{ hidden|length + hidden_fixed|length }}{% endif %}</summary>
@@ -196,6 +216,42 @@ table.prod-table th[data-c="{{ c }}"], table.prod-table td[data-c="{{ c }}"] { w
 </div>
 {% endif %}
 
+<script>
+/* Wysokość tabeli: kontener wypełnia miejsce do dołu okna (wraz z paginacją), a "Więcej miejsca"
+   chowa nagłówek i filtry. Wybór jest pamiętany w tej przeglądarce. */
+(function () {
+  var wrap = document.querySelector('.prod-wrap');
+  var btn = document.getElementById('sheet-focus');
+  if (!wrap) return;
+  var KEY = 'prod.focus';
+
+  function fit() {
+    // Miejsce pod tabelą liczone od paska stron (wysokość dokumentu nie nadaje się: nie jest mniejsza niż okno).
+    var tail = document.querySelector('.pagination-bar') || document.getElementById('rows-form');
+    var box = wrap.getBoundingClientRect();
+    var below = tail ? tail.getBoundingClientRect().bottom - box.bottom + 28 : 40;
+    var free = window.innerHeight - box.top - below - 8;
+    wrap.style.maxHeight = Math.max(free, 320) + 'px';
+  }
+
+  function setFocus(on, remember) {
+    document.body.classList.toggle('sheet-focus', on);
+    if (btn) {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.querySelector('span').textContent = on ? 'Pokaż nagłówek i filtry' : 'Więcej miejsca';
+    }
+    if (remember) { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {} }
+    fit();
+  }
+
+  var saved = false;
+  try { saved = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  if (btn) btn.addEventListener('click', function () { setFocus(!document.body.classList.contains('sheet-focus'), true); });
+  setFocus(saved, false);
+  window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+})();
+</script>
 <script>
 (function () {
   var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
