@@ -340,6 +340,33 @@ class TestEmployeesAndTime:
             assert rep['chart']['labels'] == [r[0] for r in by_op['rows']]
 
 
+# ── Dane demo niezależne od dnia i godziny ────────────────────────────────────
+
+@pytest.mark.parametrize('moment', [
+    '2026-11-23 00:30',   # poniedziałek po północy
+    '2026-11-25 05:30',   # przed początkiem pracy
+    '2026-11-25 12:00',
+    '2026-11-27 15:50',   # piątek tuż przed końcem pracy
+    '2026-11-28 20:00',   # sobota wieczorem
+    '2026-11-29 22:30',   # niedziela
+])
+def test_czasy_demo_niezalezne_od_pory(app, moment):
+    now = datetime.strptime(moment, '%Y-%m-%d %H:%M').replace(tzinfo=timezone.utc)
+    with app.app_context():
+        service.reset_all()
+        db.session.commit()
+        demo_data.seed_configuration()
+        demo_data.seed_orders()
+        assert demo_history.seed_history(now=now)
+        inspections = PkjInspection.query.filter_by(status='zakonczona').all()
+        assert inspections
+        minutes = [(i.finished_at - i.started_at).total_seconds() / 60 for i in inspections]
+        assert all(0 < m < 60 for m in minutes), [m for m in minutes if not 0 < m < 60]
+        assert max(i.finished_at.replace(tzinfo=timezone.utc) for i in inspections) < now
+        service.reset_all()
+        db.session.commit()
+
+
 # ── Excel ─────────────────────────────────────────────────────────────────────
 
 class TestExcel:

@@ -62,8 +62,21 @@ ORDER_PLAN = [(27, 'done'), (25, 'done'), (22, 'done'), (20, 'done'), (18, 'done
 FAIL_COUNT = 22
 
 
+def _ceiling(now):
+    """Najpóźniejszy czas zdarzenia: chwila w godzinach pracy (od 6:10 do 12:00), co najmniej 4 godziny temu.
+    Zapas mieści czasy trwania kontroli dodawane po przycięciu, więc nic nie trafia w przyszłość."""
+    local = (now - timedelta(hours=4)).astimezone(LOCAL_TZ)
+    if local.hour < 6:
+        local = (local - timedelta(days=1)).replace(hour=12, minute=0)
+    while local.weekday() >= 5:
+        local = (local - timedelta(days=1)).replace(hour=12, minute=0)
+    if local.hour >= 12:
+        local = local.replace(hour=12, minute=0)
+    return local.astimezone(UTC)
+
+
 def _normalise(t, now):
-    """Czas w godzinach pracy (6:00 do 17:00 czasu lokalnego, dni robocze), nigdy później niż chwilę temu."""
+    """Czas w godzinach pracy (6:00 do 17:00 czasu lokalnego, dni robocze), nie później niż _ceiling."""
     local = t.astimezone(LOCAL_TZ)
     while True:
         if local.weekday() >= 5:
@@ -74,7 +87,7 @@ def _normalise(t, now):
             local = local.replace(hour=6, minute=10)
         else:
             break
-    return min(local.astimezone(UTC), now - timedelta(minutes=3))
+    return min(local.astimezone(UTC), _ceiling(now))
 
 
 class _Builder:
@@ -92,9 +105,23 @@ class _Builder:
 
     # czas
     def advance(self, lo, hi):
-        self.t = _normalise(self.t + timedelta(minutes=self.rng.randint(lo, hi)), self.now)
+        # Czas nie cofa się także wtedy, gdy przycięcie zatrzymało go na granicy.
+        self.t = max(self.t, _normalise(self.t + timedelta(minutes=self.rng.randint(lo, hi)), self.now))
         clock.set_time(self.t)
         return self.t
+
+    def begin_inspection(self, lo, hi):
+        """Początek kontroli. Po 16:00 przechodzi na następny dzień, żeby kontrola nie trwała przez noc."""
+        self.advance(lo, hi)
+        local = self.t.astimezone(LOCAL_TZ)
+        if local.hour >= 16:
+            self.t = max(self.t, _normalise(local.replace(hour=17, minute=0), self.now))
+            clock.set_time(self.t)
+
+    def end_inspection(self, lo, hi):
+        """Koniec kontroli: zawsze kilka lub kilkanaście minut po początku (bez przycinania)."""
+        self.t = self.t + timedelta(minutes=self.rng.randint(lo, hi))
+        clock.set_time(self.t)
 
     def employee(self, op_name):
         pool = self.employees.get(op_name) or [self.any_employee]
@@ -118,7 +145,7 @@ class _Builder:
 
     # kontrola
     def inspect(self, oop, mats, fails, interrupt=False):
-        self.advance(5, 25)
+        self.begin_inspection(5, 25)
         insp = insp_.start_inspection(oop, [m.id for m in mats], self.inspector())
         results = PkjResult.query.filter_by(inspection_id=insp.id).order_by(PkjResult.position).all()
         limit = len(results) if not interrupt else max(2, len(results) // 2)
@@ -142,7 +169,7 @@ class _Builder:
             else:
                 insp_.record_result(r, 'ND' if (r.section == 'Wspólne' and self.rng.random() < 0.03) else 'OK')
         db.session.flush()
-        self.advance(4, 15)
+        self.end_inspection(4, 15)
         if interrupt:
             insp_.interrupt_inspection(insp, 'Dane demo')
         else:
@@ -150,7 +177,7 @@ class _Builder:
         return insp
 
     def recheck(self, oop, om, fail_again, reason_name):
-        self.advance(60, 240)
+        self.begin_inspection(60, 240)
         insp = insp_.start_inspection(oop, [om.id], self.inspector())
         for r in PkjResult.query.filter_by(inspection_id=insp.id).all():
             if fail_again:
@@ -162,7 +189,7 @@ class _Builder:
             else:
                 insp_.record_result(r, 'OK')
         db.session.flush()
-        self.advance(3, 10)
+        self.end_inspection(3, 10)
         insp_.finish_inspection(insp, 'Dane demo')
 
     def report_repair(self, zn, only_first=False):
