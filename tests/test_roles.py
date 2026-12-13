@@ -36,7 +36,7 @@ class TestDefaultAccess:
         login(client, users['technolog'], 'Rola12345!')
         assert client.get('/').status_code == 200
         assert _visible_keys(client) == {'dashboard'}
-        assert client.get('/qar/').status_code == 403
+        assert client.get('/raporty/').status_code == 403
         assert client.get('/kontrola/').status_code == 403
         assert client.get('/reports').status_code == 403
 
@@ -45,12 +45,12 @@ class TestDefaultAccess:
         resp = client.get('/')
         assert resp.status_code == 302  # Dashboard niedostępny, przekierowanie na pierwszy dozwolony moduł
         assert resp.headers['Location'].endswith('/kontrola/')
-        assert client.get('/qar/').status_code == 403
+        assert client.get('/raporty/').status_code == 403
         assert client.get('/produkcja/skan').status_code == 200
 
     def test_konstruktor_has_qar(self, client, users):
         login(client, users['konstruktor'], 'Rola12345!')
-        assert client.get('/qar/').status_code == 200
+        assert client.get('/raporty/').status_code == 200
         assert client.get('/produkcja/').status_code == 403
         assert client.get('/admin/stats').status_code == 403
 
@@ -81,7 +81,7 @@ class TestSameDashboard:
         login(client, users['kontroler'], 'Rola12345!')
         html = client.get('/').get_data(as_text=True)
         assert 'Top 10 NG' in html and 'Alerty jakości' in html and 'Ostatnie raporty' in html
-        assert 'QAR wg działów' in html and 'wk-welcome' not in html
+        assert 'Raporty produkcyjne wg działów' in html and 'wk-welcome' not in html
 
     def test_administrator_and_kontroler_see_the_same_widgets(self, client, users):
         login(client, users['kontroler'], 'Rola12345!')
@@ -89,14 +89,14 @@ class TestSameDashboard:
         client.get('/logout')
         login(client, 'admin', 'Admin1234!')
         admin = client.get('/').get_data(as_text=True)
-        for text in ('Top 10 NG', 'QAR wg działów', 'Kontrole, ostatnie 5 dni', 'Alerty jakości', 'Ostatnie raporty'):
+        for text in ('Top 10 NG', 'Raporty produkcyjne wg działów', 'Kontrole, ostatnie 5 dni', 'Alerty jakości', 'Ostatnie raporty'):
             assert (text in kontroler) == (text in admin) == True, text
 
     def test_widgets_follow_modules(self, client, users):
         login(client, users['technolog'], 'Rola12345!')
         html = client.get('/').get_data(as_text=True)
         assert 'Witaj' in html
-        assert 'Top 10 NG' not in html and 'Ostatnie raporty' not in html and 'QAR wg działów' not in html
+        assert 'Top 10 NG' not in html and 'Ostatnie raporty' not in html and 'Raporty produkcyjne wg działów' not in html
 
 
 class TestPermissionMatrix:
@@ -117,7 +117,7 @@ class TestPermissionMatrix:
         assert 'Uprawnienia ról zapisane' in resp.get_data(as_text=True)
         client.get('/logout')
         login(client, users['technolog'], 'Rola12345!')
-        assert client.get('/qar/').status_code == 200
+        assert client.get('/raporty/').status_code == 200
         assert _visible_keys(client) == {'dashboard', 'qar'}
 
     def test_unchecking_hides_module(self, client, users):
@@ -126,13 +126,13 @@ class TestPermissionMatrix:
         client.post('/admin/users/uprawnienia', data={'perm': granted, '_csrf_token': _csrf(client)})
         client.get('/logout')
         login(client, users['kontroler'], 'Rola12345!')
-        assert client.get('/qar/').status_code == 403
+        assert client.get('/raporty/').status_code == 403
         assert 'qar' not in _visible_keys(client)
 
     def test_superuser_always_has_everything(self, client):
         login(client, 'super', 'Super1234!')
         client.post('/admin/users/uprawnienia', data={'_csrf_token': _csrf(client)})  # nic nie zaznaczone
-        for url in ('/qar/', '/kontrola/', '/reports', '/admin/stats', '/admin/users'):
+        for url in ('/raporty/', '/kontrola/', '/reports', '/admin/stats', '/admin/users'):
             assert client.get(url).status_code == 200, url
 
 

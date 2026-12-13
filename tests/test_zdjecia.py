@@ -145,7 +145,7 @@ class TestZapisZdjecia:
         login(client, 'admin', 'Admin1234!')
         with flask_app.app_context():
             qar_id = QARReport.query.first().id
-        resp = client.post(f'/qar/{qar_id}/photo', data={'photo': (io.BytesIO(BIG), 'q.jpg')},
+        resp = client.post(f'/raporty/{qar_id}/photo', data={'photo': (io.BytesIO(BIG), 'q.jpg')},
                            headers={'X-CSRF-Token': _csrf(client)}, content_type='multipart/form-data')
         assert resp.status_code == 200
         name = resp.get_json()['url'].rsplit('/', 1)[-1]
@@ -159,7 +159,7 @@ class TestZapisZdjecia:
         login(client, 'admin', 'Admin1234!')
         with flask_app.app_context():
             qar_id = QARReport.query.first().id
-        resp = client.post(f'/qar/{qar_id}/photo', data={'photo': (io.BytesIO(BIG), 'q.jpg')},
+        resp = client.post(f'/raporty/{qar_id}/photo', data={'photo': (io.BytesIO(BIG), 'q.jpg')},
                            headers={'X-CSRF-Token': _csrf(client)}, content_type='multipart/form-data')
         name = resp.get_json()['url'].rsplit('/', 1)[-1]
         assert max(Image.open(os.path.join(flask_app.config['QAR_UPLOAD_FOLDER'], name)).size) <= 1200

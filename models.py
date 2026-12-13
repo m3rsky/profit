@@ -1,3 +1,4 @@
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -32,7 +33,7 @@ MODULES = {
     'dashboard': 'Pulpit',
     'kontrola_etapowa': 'Kontrola etapowa',
     'kontrola_koncowa': 'Kontrola Końcowa',
-    'qar': 'Raporty QAR',
+    'qar': 'Raporty produkcyjne',
     'lista_produkcyjna': 'Lista produkcyjna',
     'stanowisko': 'Stanowisko (skan QR)',
     'ustawienia': 'Ustawienia produkcji',
@@ -55,13 +56,13 @@ ACTIONS = {
     'kontrola_etapowa.reopen': ('kontrola_etapowa', 'Wznawia zakończone kontrole'),
     'kontrola_etapowa.delete': ('kontrola_etapowa', 'Usuwa zlecenia i kontrole (pojedyncze i zbiorczo)'),
     'kontrola_etapowa.points': ('kontrola_etapowa', 'Edytuje punkty i elementy kontroli'),
-    'qar.view_all': ('qar', 'Widzi raporty QAR wszystkich użytkowników'),
-    'qar.edit_all': ('qar', 'Edytuje cudze otwarte raporty QAR'),
+    'qar.view_all': ('qar', 'Widzi raporty produkcyjne wszystkich użytkowników'),
+    'qar.edit_all': ('qar', 'Edytuje cudze otwarte raporty produkcyjne'),
     'qar.edit_closed': ('qar', 'Edytuje zamknięte raporty i ich zdjęcia'),
-    'qar.reopen': ('qar', 'Wznawia zamknięte raporty QAR'),
-    'qar.delete': ('qar', 'Usuwa raporty QAR'),
-    'qar.stats': ('qar', 'Widzi statystyki QAR'),
-    'qar.categories': ('qar', 'Zarządza kategoriami QAR'),
+    'qar.reopen': ('qar', 'Wznawia zamknięte raporty produkcyjne'),
+    'qar.delete': ('qar', 'Usuwa raporty produkcyjne'),
+    'qar.stats': ('qar', 'Widzi statystyki raportów produkcyjnych'),
+    'qar.categories': ('qar', 'Zarządza kategoriami raportów produkcyjnych'),
     'lista_produkcyjna.import': ('lista_produkcyjna', 'Wczytuje pliki, pobiera kopie, przydziela arkusze i ustawia zasady wpisów'),
     'lista_produkcyjna.all_sheets': ('lista_produkcyjna', 'Widzi wszystkie arkusze (bez przydziału)'),
     'dokumentacja.manage_all': ('dokumentacja', 'Edytuje i usuwa cudze teczki, pliki i notatki'),
@@ -663,6 +664,27 @@ class QARReport(db.Model):
 
     def __repr__(self):
         return f'<QARReport {self.number}>'
+
+
+class QARDocument(db.Model):
+    """Poprawki do druku raportu produkcyjnego (JSON z różnicami względem raportu)."""
+    __tablename__ = 'qar_documents'
+
+    id            = db.Column(db.Integer, primary_key=True)
+    report_id     = db.Column(db.Integer, db.ForeignKey('qar_reports.id'), nullable=False, unique=True)
+    data          = db.Column(db.Text, nullable=False, default='{}')
+    updated_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    updated_at    = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    report = db.relationship('QARReport', backref=db.backref('document', uselist=False,
+                                                           cascade='all, delete-orphan'))
+
+    @property
+    def payload(self):
+        try:
+            return json.loads(self.data or '{}')
+        except ValueError:
+            return {}
 
 
 class QARPhoto(db.Model):

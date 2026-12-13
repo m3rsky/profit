@@ -29,8 +29,8 @@ JPEG_EXT = ('jpg', 'jpeg')
 LABELS = {
     'photo_kk_max_px': 'Kontrola Końcowa: dłuższy bok zdjęcia (px, 0 = bez zmniejszania)',
     'photo_kk_quality': 'Kontrola Końcowa: jakość JPEG (30 do 95)',
-    'photo_qar_max_px': 'QAR: dłuższy bok zdjęcia (px, 0 = bez zmniejszania)',
-    'photo_qar_quality': 'QAR: jakość JPEG (30 do 95, działa gdy podano bok)',
+    'photo_qar_max_px': 'Raporty produkcyjne: dłuższy bok zdjęcia (px, 0 = bez zmniejszania)',
+    'photo_qar_quality': 'Raporty produkcyjne: jakość JPEG (30 do 95, działa gdy podano bok)',
     'photo_compress_days': 'Zmniejszaj zdjęcia Kontroli Końcowej starsze niż (dni, 0 = wyłączone)',
     'photo_retention_days': 'Usuwaj zdjęcia Kontroli Końcowej starsze niż (dni, 0 = wyłączone)',
     'disk_limit_gb': 'Limit miejsca na hostingu (GB)',

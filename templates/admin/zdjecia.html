@@ -20,7 +20,7 @@
       <div style="width:{{ [pct, 100]|min }}%;height:100%;background:{% if pct >= 90 %}var(--progress-red){% elif pct >= 75 %}var(--progress-warn){% else %}var(--progress-ok){% endif %};"></div>
     </div>
     <p style="margin:.6rem 0 0;"><strong>{{ size(u.total) }}</strong> z {{ size(u.limit) }} ({{ '%.0f'|format(pct) }}%).
-      Zdjęcia Kontroli Końcowej: <strong>{{ size(u.uploads) }}</strong>, zdjęcia QAR: <strong>{{ size(u.qar) }}</strong>.</p>
+      Zdjęcia Kontroli Końcowej: <strong>{{ size(u.uploads) }}</strong>, zdjęcia raportów produkcyjnych: <strong>{{ size(u.qar) }}</strong>.</p>
     <p class="text-muted" style="font-size:0.858rem;margin:.3rem 0 0;">Liczone z katalogu aplikacji. Konto hostingu zajmuje jeszcze ok. 0,3 GB poza nim (środowisko Python, poczta).</p>
   </div>
 </div>
@@ -37,7 +37,7 @@
                value="{{ info.settings[key] }}" style="max-width:180px;">
       </div>
       {% endfor %}
-      <p class="text-muted" style="font-size:0.858rem;">Nowe zdjęcia są zmniejszane przy zapisie według ustawień Kontroli Końcowej albo QAR. Zdjęcia QAR domyślnie zostają w oryginalnej rozdzielczości (wartość 0). Zdjęcia kopiowane z punktu kontroli do QAR mają rozdzielczość Kontroli Końcowej.</p>
+      <p class="text-muted" style="font-size:0.858rem;">Nowe zdjęcia są zmniejszane przy zapisie według ustawień Kontroli Końcowej albo raportów produkcyjnych. Zdjęcia raportów produkcyjnych domyślnie zostają w oryginalnej rozdzielczości (wartość 0). Zdjęcia kopiowane z punktu kontroli do raportu produkcyjnego mają rozdzielczość Kontroli Końcowej.</p>
       <button class="btn btn-primary" type="submit"><i class="bi bi-check2"></i> Zapisz ustawienia</button>
     </form>
   </div>
@@ -65,7 +65,7 @@
   <div class="card-body">
     {% if p.enabled %}
     <p>Do usunięcia (starsze niż {{ info.settings.photo_retention_days }} dni, tylko z zakończonych raportów): <strong>{{ p.count }}</strong> zdjęć, razem {{ size(p.bytes) }}.</p>
-    <p class="text-muted" style="font-size:0.858rem;">Operacja jest nieodwracalna. Raporty i wyniki kontroli zostają, znikają tylko zdjęcia. Zdjęcia QAR nie są usuwane. Usunięcie zapisuje się w Dzienniku zdarzeń.</p>
+    <p class="text-muted" style="font-size:0.858rem;">Operacja jest nieodwracalna. Raporty i wyniki kontroli zostają, znikają tylko zdjęcia. Zdjęcia raportów produkcyjnych nie są usuwane. Usunięcie zapisuje się w Dzienniku zdarzeń.</p>
     <button class="btn btn-danger" type="button" id="btn-purge" {% if not p.count %}disabled{% endif %}><i class="bi bi-trash"></i> Usuń stare zdjęcia</button>
     <span id="out-purge" class="text-muted" style="margin-left:.6rem;"></span>
     {% else %}

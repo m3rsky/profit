@@ -341,7 +341,7 @@
                 data-task-title="{{ item.task.title }}"
                 data-qar-category="{{ item.task.category.qar_category or '' }}"
                 {% if item.result != 'ng' %}hidden{% endif %}>
-          <i class="bi bi-flag-fill"></i> Zgłoś QAR
+          <i class="bi bi-flag-fill"></i> Zgłoś raport
         </button>
         {% endif %}
       </div>
@@ -403,13 +403,13 @@
 <div class="qar-modal-overlay" id="qar-modal" hidden>
   <div class="qar-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="qar-modal-title">
     <div class="qar-modal-header">
-      <h2 class="qar-modal-title" id="qar-modal-title"><i class="bi bi-flag-fill"></i> Zgłoś QAR z punktu kontrolnego</h2>
+      <h2 class="qar-modal-title" id="qar-modal-title"><i class="bi bi-flag-fill"></i> Zgłoś raport z punktu kontrolnego</h2>
       <button type="button" class="qar-modal-close" id="qar-modal-close" aria-label="Zamknij">&times;</button>
     </div>
     <form id="qar-modal-form" class="qar-modal-body">
       <input type="hidden" id="qar-f-item-id">
       <p class="qar-modal-hint">
-        Utworzenie QAR jest opcjonalne. Po zapisaniu wrócisz do kontroli w tym samym miejscu.
+        Utworzenie raportu jest opcjonalne. Po zapisaniu wrócisz do kontroli w tym samym miejscu.
       </p>
       <div class="form-group">
         <label class="form-label">Tytuł raportu <span class="req">*</span></label>
@@ -465,7 +465,7 @@
       <div class="qar-modal-actions">
         <button type="button" class="btn btn-outline" id="qar-modal-cancel">Anuluj</button>
         <button type="submit" class="btn btn-primary" id="qar-modal-submit">
-          <i class="bi bi-check-lg"></i> Utwórz QAR
+          <i class="bi bi-check-lg"></i> Utwórz raport
         </button>
       </div>
     </form>
@@ -761,7 +761,7 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
     // Uwaga: .checklist-item (row) NIE ma atrybutu data-item-id — trzeba go
     // brać z przycisku (lub zapasowo z .qar-item-row), inaczej fItem.value
     // wychodzi jako literalny string "undefined" i POST leci pod
-    // /qar/from-checklist-item/undefined -> 404.
+    // /raporty/from-checklist-item/undefined -> 404.
     fItem.value  = (btn && btn.dataset.itemId)
                    || row.querySelector('.qar-item-row')?.dataset.itemId
                    || '';
@@ -802,7 +802,7 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
     activeRow = null;
   }
 
-  // Delegacja: klik „Zgłoś QAR" na dowolnym punkcie
+  // Delegacja: klik „Zgłoś raport" na dowolnym punkcie
   document.addEventListener('click', function (e) {
     const btn = e.target.closest('.qar-item-btn');
     if (!btn) return;
@@ -832,7 +832,7 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
     }
     const photoIds = [...photosBox.querySelectorAll('input:checked')].map(i => i.value);
     submitBtn.disabled = true;
-    fetch('/qar/from-checklist-item/' + itemId, {
+    fetch('/raporty/from-checklist-item/' + itemId, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
       body: JSON.stringify({
@@ -863,7 +863,7 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
       .then(function (res) {
         submitBtn.disabled = false;
         if (!res.ok || !res.d.ok) {
-          errBox.textContent = res.d.error || ('Nie udało się utworzyć QAR (HTTP ' + res.status + ').');
+          errBox.textContent = res.d.error || ('Nie udało się utworzyć raportu (HTTP ' + res.status + ').');
           errBox.hidden = false;
           return;
         }
@@ -880,9 +880,9 @@ document.querySelectorAll('.batch-progress-fill[data-pct]').forEach(function (el
       .catch(function (err) {
         submitBtn.disabled = false;
         errBox.textContent = err && err.fromServer
-          ? err.message : 'Nie utworzono QAR. Sprawdź połączenie i spróbuj ponownie.';
+          ? err.message : 'Nie utworzono raportu. Sprawdź połączenie i spróbuj ponownie.';
         errBox.hidden = false;
-        console.error('Zgłoszenie QAR z punktu kontrolnego nie powiodło się:', err);
+        console.error('Zgłoszenie raportu z punktu kontrolnego nie powiodło się:', err);
       });
   });
 

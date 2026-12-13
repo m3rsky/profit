@@ -85,7 +85,7 @@ def _seed():
     _db.session.flush()
     _db.session.add(QuoteConfig(quote_id=quote.id, width=600, height=800, depth=300))
 
-    _db.session.add(QARReport(number='QAR-2026-0001', title='Test NCR',
+    _db.session.add(QARReport(number='RP-2026-0001', title='Test NCR',
                               description='Opis testowy', user_id=admin.id))
     _db.session.commit()
 

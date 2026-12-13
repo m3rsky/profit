@@ -115,7 +115,7 @@
       <a href="{{ url_for('qar.list_reports') }}" data-nav-key="qar" style="order:{{ menu_pos('qar') }}"
          class="{% if request.endpoint and request.endpoint.startswith('qar.') %}active{% endif %}">
         <span class="nav-icon"><i class="bi bi-clipboard2-pulse"></i></span>
-        <span>Raporty QAR</span>
+        <span>Raporty produkcyjne</span>
       </a>
 {% endif %}
 {% if can('lista_produkcyjna') %}

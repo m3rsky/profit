@@ -176,10 +176,18 @@
 
 {# ── Akcje ── #}
 <div class="qar-actions">
+  {% if can_document %}
+  <a href="{{ url_for('qar.document_editor', report_id=report.id) }}" class="btn btn-primary raport-prepare">
+    <i class="bi bi-pencil-square"></i> Przygotuj dokument
+  </a>
+  {% endif %}
   <a href="{{ url_for('qar.export_pdf', report_id=report.id) }}"
      class="btn btn-outline" target="_blank" style="min-height:42px;display:inline-flex;align-items:center;gap:6px;">
     <i class="bi bi-file-earmark-pdf"></i> PDF
   </a>
+  {% if report.document %}
+  <span class="rs rs-info"><i class="bi bi-circle"></i> Dokument z poprawkami z {{ report.document.updated_at | localdt }}</span>
+  {% endif %}
 
   {% if report.status != 'closed' or can('qar.edit_closed') %}
   <a href="{{ url_for('qar.edit_report', report_id=report.id) }}" class="btn btn-secondary"
@@ -229,7 +237,7 @@ document.getElementById('photo-file-input').addEventListener('change', function(
   const formData = new FormData();
   formData.append('photo', file);
   document.getElementById('upload-progress').style.display = 'block';
-  fetch(`/qar/${REPORT_ID}/photo`, {
+  fetch(`/raporty/${REPORT_ID}/photo`, {
     method: 'POST',
     headers: { 'X-CSRF-Token': CSRF },
     body: formData,
@@ -276,7 +284,7 @@ function addPhotoCard(photoId, url) {
 
 function deletePhoto(photoId) {
   if (!confirm('Usunąć to zdjęcie?')) return;
-  fetch(`/qar/photo/${photoId}`, {
+  fetch(`/raporty/photo/${photoId}`, {
     method: 'DELETE',
     headers: { 'X-CSRF-Token': CSRF },
   })
@@ -293,7 +301,7 @@ function deletePhoto(photoId) {
 }
 
 function saveCaption(photoId, value) {
-  fetch(`/qar/photo/${photoId}/caption`, {
+  fetch(`/raporty/photo/${photoId}/caption`, {
     method: 'POST',
     headers: { 'X-CSRF-Token': CSRF, 'Content-Type': 'application/json' },
     body: JSON.stringify({ caption: value }),

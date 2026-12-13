@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 UTC = timezone.utc
 LOCAL_TZ = ZoneInfo('Europe/Warsaw')
 from functools import wraps
+from urllib.parse import quote as url_quote
 from logging.handlers import RotatingFileHandler
 from threading import Lock
 from flask import (Flask, render_template, redirect, url_for, request,
@@ -521,6 +522,14 @@ def logout():
 
 
 # ── Theme preview (admin only) ────────────────────────────────────────────────
+
+# Dawne adresy raportów (/qar/...) z zakładek, alertów i starych stron prowadzą na /raporty/...
+@app.route('/qar', defaults={'rest': ''}, strict_slashes=False, methods=['GET', 'POST', 'DELETE'])
+@app.route('/qar/<path:rest>', methods=['GET', 'POST', 'DELETE'])
+def legacy_report_urls(rest):
+    query = request.query_string.decode('latin-1')
+    return redirect('/raporty/' + url_quote(rest) + (f'?{query}' if query else ''), code=308)
+
 
 @app.route('/theme-preview')
 @login_required
@@ -3154,6 +3163,16 @@ def _migrate_schema():
     engine = db.engine
     insp = inspect(engine)
     with engine.connect() as conn:
+        # Raporty "QAR-..." to teraz raporty produkcyjne "RP-..." (te same cyfry).
+        if 'qar_reports' in insp.get_table_names():
+            conn.execute(text("UPDATE qar_reports SET number = 'RP-' || substr(number, 5) "
+                              "WHERE number LIKE 'QAR-%' AND 'RP-' || substr(number, 5) NOT IN "
+                              "(SELECT number FROM qar_reports)"))
+            conn.commit()
+        if 'alerts' in insp.get_table_names():
+            conn.execute(text("UPDATE alerts SET message = replace(replace(message, 'QAR-', 'RP-'), 'QAR', 'raport') "
+                              "WHERE instr(message, 'QAR') > 0"))
+            conn.commit()
         if 'checklist_sessions' in insp.get_table_names():
             if 'last_activity_at' not in [c['name'] for c in insp.get_columns('checklist_sessions')]:
                 conn.execute(text('ALTER TABLE checklist_sessions ADD COLUMN last_activity_at DATETIME'))

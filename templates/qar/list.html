@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_list_search.html" import list_search %}
-{% block title %}Raporty QAR{% endblock %}
+{% block title %}Raporty produkcyjne{% endblock %}
 
 {% macro qar_status(r) -%}
   {%- set m = {'open': ('rs-warn', 'bi-exclamation-circle'), 'in_progress': ('rs-info', 'bi-hourglass-split'), 'closed': ('rs-ok', 'bi-check2-circle')} -%}
@@ -32,9 +32,9 @@
   <div>
     <h1 class="page-title">
       <i class="bi bi-clipboard2-pulse"></i>
-      Raporty QAR
+      Raporty produkcyjne
     </h1>
-    <span class="text-muted" style="font-size:0.858rem;">Quality Action Reports, dokumentacja niezgodności</span>
+    <span class="text-muted" style="font-size:0.858rem;">Dokumentacja niezgodności z produkcji</span>
   </div>
   <div class="page-header-actions">
     {% if can('qar.stats') %}
@@ -218,7 +218,7 @@
 {% else %}
 <div class="empty-state" style="text-align:center;padding:48px 0;color:#888;">
   <i class="bi bi-clipboard2-pulse" style="font-size:3rem;display:block;margin-bottom:12px;"></i>
-  <p>Brak raportów QAR{% if filters.q or filters.status or filters.category %} dla wybranych filtrów{% endif %}.</p>
+  <p>Brak raportów produkcyjnych{% if filters.q or filters.status or filters.category %} dla wybranych filtrów{% endif %}.</p>
   <a href="{{ url_for('qar.new_report') }}" class="btn btn-primary" style="margin-top:8px;">
     <i class="bi bi-plus-lg"></i> Utwórz pierwszy raport
   </a>

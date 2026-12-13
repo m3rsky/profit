@@ -116,7 +116,7 @@ class TestUserOverrides:
     def test_user_can_lose_module(self, client, kontroler):
         _set_user(client, kontroler, qar='deny')
         login(client, 'rola_kj', PW)
-        assert client.get('/qar/').status_code == 403
+        assert client.get('/raporty/').status_code == 403
 
     def test_view_all_shows_foreign_reports(self, app, client, kontroler):
         rid = _report(app, _admin_id(app))
@@ -151,7 +151,7 @@ class TestOtherModules:
     def _qar(self, app, owner, status='closed'):
         from models import QARReport
         with app.app_context():
-            r = QARReport(number='QAR-UPR-1', title='UPR-qar', description='x', user_id=owner, status=status)
+            r = QARReport(number='RP-UPR-1', title='UPR-qar', description='x', user_id=owner, status=status)
             db.session.add(r)
             db.session.commit()
             return r.id
@@ -159,7 +159,7 @@ class TestOtherModules:
     def _cleanup(self, app):
         from models import QARReport, DocEntry
         with app.app_context():
-            QARReport.query.filter(QARReport.number == 'QAR-UPR-1').delete()
+            QARReport.query.filter(QARReport.number == 'RP-UPR-1').delete()
             DocEntry.query.filter(DocEntry.title == 'UPR-doc').delete()
             db.session.commit()
 
@@ -168,24 +168,24 @@ class TestOtherModules:
         try:
             login(client, 'rola_kj', PW)
             token = _csrf(client)
-            assert client.post(f'/qar/{rid}/delete', data={'_csrf_token': token}).status_code == 403
-            assert client.post(f'/qar/{rid}/reopen', data={'_csrf_token': token}).status_code == 403
+            assert client.post(f'/raporty/{rid}/delete', data={'_csrf_token': token}).status_code == 403
+            assert client.post(f'/raporty/{rid}/reopen', data={'_csrf_token': token}).status_code == 403
             client.get('/logout')
             _set_user(client, kontroler, qar__reopen='allow', qar__delete='allow')
             login(client, 'rola_kj', PW)
             token = _csrf(client)
-            assert client.post(f'/qar/{rid}/reopen', data={'_csrf_token': token}).status_code == 302
-            assert client.post(f'/qar/{rid}/delete', data={'_csrf_token': token}).status_code == 302
+            assert client.post(f'/raporty/{rid}/reopen', data={'_csrf_token': token}).status_code == 302
+            assert client.post(f'/raporty/{rid}/delete', data={'_csrf_token': token}).status_code == 302
         finally:
             self._cleanup(app)
 
     def test_qar_stats_follow_permission(self, client, kontroler):
         login(client, 'rola_kj', PW)
-        assert client.get('/qar/stats').status_code == 200
+        assert client.get('/raporty/stats').status_code == 200
         client.get('/logout')
         _set_user(client, kontroler, qar__stats='deny')
         login(client, 'rola_kj', PW)
-        assert client.get('/qar/stats').status_code == 403
+        assert client.get('/raporty/stats').status_code == 403
 
     def test_kontrola_etapowa_points_and_delete(self, client, kontroler):
         login(client, 'rola_kj', PW)

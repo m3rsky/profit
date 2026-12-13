@@ -32,7 +32,7 @@
   {# QAR z ostatnich 14 dni, 5 najaktywniejszych działów (rola z modułem QAR) #}
   {% if can('qar') %}
   <a href="{{ url_for('qar.list_reports', date_from=qar_date_from) }}" class="stat-card stat-card-chart stat-card--link">
-    <div class="stat-mini-label">QAR wg działów, ostatnie 14 dni</div>
+    <div class="stat-mini-label">Raporty produkcyjne wg działów, 14 dni</div>
     {% if qar_by_dept %}
     {% set max_qar = qar_by_dept[0].count %}
     <ol class="dept-bars">
@@ -45,7 +45,7 @@
       {% endfor %}
     </ol>
     {% else %}
-    <div class="mini-bars-empty">Brak raportów QAR w ostatnich 14 dniach</div>
+    <div class="mini-bars-empty">Brak raportów produkcyjnych w ostatnich 14 dniach</div>
     {% endif %}
   </a>
   {% endif %}

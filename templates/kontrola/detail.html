@@ -131,7 +131,7 @@
             <span class="badge kz-live {% if res.result == 'OK' %}badge-success{% elif res.result == 'NG' %}badge-danger{% else %}badge-neutral{% endif %}">{{ res.result or '-' }}</span>
           </div>
           <textarea name="notes_{{ res.id }}" class="form-control kz-notes" rows="2"
-                    placeholder="Uwagi (przy NG trafią do raportu QAR)">{{ res.notes or '' }}</textarea>
+                    placeholder="Uwagi (przy NG trafią do raportu produkcyjnego)">{{ res.notes or '' }}</textarea>
           {% elif can_edit %}
           <div class="kz-okng">
             <label class="kz-cb kz-cb--ok">
@@ -144,7 +144,7 @@
             </label>
           </div>
           <textarea name="notes_{{ res.id }}" class="form-control kz-notes" rows="2"
-                    placeholder="Uwagi (przy NG trafią do raportu QAR)">{{ res.notes or '' }}</textarea>
+                    placeholder="Uwagi (przy NG trafią do raportu produkcyjnego)">{{ res.notes or '' }}</textarea>
           {% elif res.notes %}
           <div class="kz-ro-notes"><i class="bi bi-chat-left-text"></i> {{ res.notes }}</div>
           {% endif %}
@@ -219,7 +219,7 @@
   <form method="post" class="kz-danger" action="{{ url_for('kontrola.delete_record', record_id=rec.id) }}">
     {{ csrf_input() }}
     <button type="submit" class="btn btn-danger btn-sm"
-            data-confirm="Usunąć kontrolę ZO {{ rec.zo_number }} razem z kontrolą sprawdzającą? Raporty QAR zostają.">
+            data-confirm="Usunąć kontrolę ZO {{ rec.zo_number }} razem z kontrolą sprawdzającą? Raporty produkcyjne zostają.">
       <i class="bi bi-trash"></i> Usuń kontrolę
     </button>
   </form>

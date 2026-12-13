@@ -46,15 +46,15 @@ def briefing_fixtures(app):
         db.session.flush()
 
         # 2 zgłoszenia QAR w zakresie, 1 poza zakresem
-        qar_in_1 = QARReport(number='QAR-BRIEF-0001', title='NCR 1', category='Spawanie',
+        qar_in_1 = QARReport(number='RP-BRIEF-0001', title='NCR 1', category='Spawanie',
                              description='opis 1', status='open',
                              user_id=oper.id, employee_id=employee.id,
                              created_at=datetime(2019, 1, 10))
-        qar_in_2 = QARReport(number='QAR-BRIEF-0002', title='NCR 2', category='Spawanie',
+        qar_in_2 = QARReport(number='RP-BRIEF-0002', title='NCR 2', category='Spawanie',
                              description='opis 2', status='closed',
                              user_id=oper.id, employee_id=employee.id,
                              created_at=datetime(2019, 1, 20))
-        qar_out = QARReport(number='QAR-BRIEF-0003', title='NCR poza zakresem', category='Inne',
+        qar_out = QARReport(number='RP-BRIEF-0003', title='NCR poza zakresem', category='Inne',
                             description='opis 3', status='open',
                             user_id=oper.id, created_at=datetime(2020, 1, 1))
         db.session.add_all([qar_in_1, qar_in_2, qar_out])

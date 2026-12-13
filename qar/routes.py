@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import uuid
@@ -10,11 +11,11 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 from sqlalchemy import func
 
-from models import (db, get_or_404, AuditLog, QARReport, QARPhoto, QARCategory,
+from models import (db, get_or_404, AuditLog, QARReport, QARPhoto, QARCategory, QARDocument,
                     ProductionDepartment, DepartmentEmployee,
                     ReportItem)
 import photo_tools
-from . import qar_bp
+from . import document, qar_bp
 
 UTC = timezone.utc
 
@@ -31,7 +32,7 @@ def _audit(action, target_id=None, detail=None):
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
-        current_app.logger.error('QAR audit error: %s', exc)
+        current_app.logger.error('Raport produkcyjny audit error: %s', exc)
 
 
 def _qar_access(report):
@@ -46,6 +47,12 @@ def _qar_edit_access(report):
     if report.status == 'closed':
         return False
     return current_user.can('qar.edit_all') or report.user_id == current_user.id
+
+
+def _qar_document_access(report):
+    """Dokument do druku poprawia autor albo osoba z prawem edycji raportów, także po zamknięciu."""
+    return _qar_access(report) and (report.user_id == current_user.id or current_user.can('qar.edit_all')
+                                    or current_user.can('qar.edit_closed'))
 
 
 def _allowed_image(filename):
@@ -85,7 +92,7 @@ def _audit_category(action, target_id=None, detail=None):
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
-        current_app.logger.error('QAR category audit error: %s', exc)
+        current_app.logger.error('Kategoria raportu audit error: %s', exc)
 
 
 def _employee_departments():
@@ -107,7 +114,7 @@ def _parse_employee_id(raw):
 
 def _next_qar_number():
     year = datetime.now().year
-    prefix = f'QAR-{year}-'
+    prefix = f'RP-{year}-'
     last = (QARReport.query
             .filter(QARReport.number.like(f'{prefix}%'))
             .order_by(QARReport.number.desc())
@@ -298,9 +305,9 @@ def create_from_checklist_item(item_id):
     except Exception as exc:
         db.session.rollback()
         current_app.logger.exception(
-            'Błąd tworzenia QAR z punktu kontrolnego item_id=%s', item_id)
+            'Błąd tworzenia raportu z punktu kontrolnego item_id=%s', item_id)
         detail = f'{type(exc).__name__}: {exc}'[:300]
-        return jsonify({'error': f'Błąd serwera przy tworzeniu QAR ({detail}). '
+        return jsonify({'error': f'Błąd serwera przy tworzeniu raportu ({detail}). '
                                  'Zgłoś administratorowi.'}), 500
 
 
@@ -313,6 +320,7 @@ def detail_report(report_id):
     if not _qar_access(report):
         abort(403)
     return render_template('qar/detail.html', report=report,
+                           can_document=_qar_document_access(report),
                            upload_folder=current_app.config.get('QAR_UPLOAD_FOLDER', ''))
 
 
@@ -632,6 +640,71 @@ def admin_categories():
 
     categories = QARCategory.query.order_by(QARCategory.order, QARCategory.name).all()
     return render_template('qar/admin_categories.html', categories=categories)
+
+
+# ── Dokument do druku ────────────────────────────────────────────────────────
+
+_MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
+_COLOR_NAMES = ('czerwony', 'żółty', 'zielony', 'niebieski', 'czarny', 'biały')
+
+
+def _document_report(report_id):
+    report = get_or_404(QARReport, report_id)
+    if not _qar_document_access(report):
+        abort(403)
+    return report
+
+
+@qar_bp.route('/<int:report_id>/dokument')
+@login_required
+def document_editor(report_id):
+    from .pdf_export import DOCUMENT_NAME
+    report = _document_report(report_id)
+    stored = report.document
+    doc = document.build(report, stored.payload if stored else None)
+    client_data = {
+        'photos': [{'id': p['id'], 'url': url_for('qar.serve_photo', filename=p['filename']),
+                    'caption': p['caption'], 'hidden': p['hidden'], 'size': p['size'],
+                    'shapes': p['shapes']} for p in doc['photos']],
+        'save_url': url_for('qar.save_document', report_id=report.id),
+        'reset_url': url_for('qar.reset_document', report_id=report.id),
+        'pdf_url': url_for('qar.export_pdf', report_id=report.id),
+    }
+    return render_template('qar/document.html', report=report, doc=doc, client_data=client_data,
+                           fields=document.FIELDS, sections=document.SECTIONS,
+                           colors=list(zip(document.COLORS, _COLOR_NAMES)), document_name=DOCUMENT_NAME,
+                           saved_at=stored.updated_at if stored else None)
+
+
+@qar_bp.route('/<int:report_id>/dokument', methods=['POST'])
+@login_required
+def save_document(report_id):
+    report = _document_report(report_id)
+    if (request.content_length or 0) > _MAX_DOCUMENT_BYTES:
+        return jsonify({'ok': False, 'error': 'Dokument jest za duży. Usuń część zaznaczeń.'}), 413
+    try:
+        data = document.clean(report, request.get_json(silent=True))
+    except document.DocumentError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 400
+    stored = report.document or QARDocument(report=report)
+    stored.data = json.dumps(data, ensure_ascii=False)
+    stored.updated_by_id = current_user.id
+    stored.updated_at = datetime.now(UTC)
+    db.session.add(stored)
+    db.session.commit()
+    _audit('qar_document_save', report.id, f'number={report.number}')
+    return jsonify({'ok': True, 'saved_at': current_app.jinja_env.filters['localdt'](stored.updated_at)})
+
+
+@qar_bp.route('/<int:report_id>/dokument/przywroc', methods=['POST'])
+@login_required
+def reset_document(report_id):
+    report = _document_report(report_id)
+    if report.document:
+        db.session.delete(report.document)
+        db.session.commit()
+        _audit('qar_document_reset', report.id, f'number={report.number}')
+    return jsonify({'ok': True})
 
 
 # ── PDF ───────────────────────────────────────────────────────────────────────

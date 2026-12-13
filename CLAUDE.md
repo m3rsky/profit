@@ -275,6 +275,16 @@ Wdrożony 2026-10-13. Wczytuje ręcznie plik Excel z listą produkcyjną (wszyst
 
 ---
 
+## Moduł "Raporty produkcyjne" (`/raporty`, dawniej "QAR")
+
+Od 2026-12-13 nazwa "QAR" **nie pojawia się nigdzie w interfejsie** (decyzja użytkownika): menu i lista to "Raporty produkcyjne", nagłówek PDF "Raport produkcyjny", numery `RP-RRRR-NNNN`. W kodzie, bazie i integracji zostają stare nazwy (pakiet `qar/`, `QARReport`, tabele `qar_*`, moduł i uprawnienia `qar`, `/api/v1/qar`). W nowych tekstach dla użytkownika nie używaj "QAR" (pilnuje `tests/test_raporty_produkcyjne.py`). Stare adresy `/qar/...` przekierowują (308) na `/raporty/...`. Migracja w `_migrate_schema` przy każdym starcie zmienia `QAR-` na `RP-` w numerach i treści alertów; Dziennik zdarzeń zamienia stare kody tylko przy wyświetlaniu.
+
+- **PDF** (`qar/pdf_export.py`): logo `static/logo-mark.png` (Kubiak i Profit System), bez statusu raportu, plik `"<numer> <tytuł>.pdf"`.
+- **Dokument z poprawkami** (przycisk "Przygotuj dokument", `/raporty/<id>/dokument`, logika `qar/document.py`, widok `templates/qar/document.html`, `static/js/raport-dokument.js`, `static/css/raport-dokument.css`): pola, sekcje z pogrubieniem, kursywą, podkreśleniem i listą, dodatkowa sekcja, wybór, kolejność, rozmiar i podpisy zdjęć oraz rysowanie po nich (strzałka, kółko, prostokąt, pisak, tekst). `QARDocument` (tabela `qar_documents`) trzyma tylko różnice względem raportu, więc **raport i pliki zdjęć się nie zmieniają**, a nietknięte fragmenty idą za raportem. Zaznaczenia są zapisane jako liczby 0 do 1 i nanoszone przez Pillow przy generowaniu PDF; proporcje grubości i tekstu muszą być takie same w `document.py` i w JS. Tekst z edytora przechodzi przez białą listę znaczników (`sanitize_rich`). Poprawiać może autor albo mający `qar.edit_all` lub `qar.edit_closed`, także dla zamkniętego raportu.
+- Testy: `tests/test_raporty_produkcyjne.py`.
+
+---
+
 ## Integracja ERP (Streamsoft) - `/api/v1`
 
 Stan na 2026-07-01: `/api/v1/*` jest zabezpieczone i rozszerzone.

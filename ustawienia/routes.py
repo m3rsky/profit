@@ -157,7 +157,7 @@ def admin_employees(dept_id):
         elif action == 'delete':
             emp = get_or_404(DepartmentEmployee, request.form.get('emp_id', type=int))
             if emp.qar_reports.count() > 0:
-                flash(f'Nie można usunąć „{emp.name}”: ma przypisane raporty QAR. '
+                flash(f'Nie można usunąć „{emp.name}”: ma przypisane raporty produkcyjne. '
                       f'Dezaktywuj pracownika.', 'warning')
             else:
                 name = emp.name

@@ -209,7 +209,7 @@ class TestKosztorysApi:
 class TestQarApi:
     def test_list_and_detail(self, client):
         listed = auth(client, 'get', '/api/v1/qar').get_json()
-        assert any(r['number'] == 'QAR-2026-0001' for r in listed)
+        assert any(r['number'] == 'RP-2026-0001' for r in listed)
         rid = listed[0]['id']
         detail = auth(client, 'get', f'/api/v1/qar/{rid}')
         assert detail.status_code == 200
@@ -224,4 +224,4 @@ class TestQarApi:
             'category': 'Spawanie',
         })
         assert resp.status_code == 201
-        assert resp.get_json()['number'].startswith('QAR-')
+        assert resp.get_json()['number'].startswith('RP-')

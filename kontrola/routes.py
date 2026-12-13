@@ -723,7 +723,7 @@ def view_record(record_id):
         _audit('kontrola_complete' if complete else 'kontrola_save', rec.id,
                f'ZO={rec.zo_number} runda={rec.round}')
         if created:
-            flash('Utworzono raporty QAR: ' + ', '.join(created) + '.', 'warning')
+            flash('Utworzono raporty produkcyjne: ' + ', '.join(created) + '.', 'warning')
         if complete:
             flash('Kontrola zakończona. Wynik: ' + rec.result + '.', 'success')
             if rec.control_order_id is not None:

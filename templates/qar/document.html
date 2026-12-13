@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Dokument {{ report.number }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/raport-dokument.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="rd-toolbar" id="rd-toolbar">
+  <div class="rd-group">
+    <a class="btn btn-outline btn-sm" href="{{ url_for('qar.detail_report', report_id=report.id) }}"><i class="bi bi-arrow-left"></i> Raport</a>
+  </div>
+  <div class="rd-group" role="group" aria-label="Formatowanie tekstu">
+    <button type="button" class="btn btn-outline btn-sm rd-format" data-command="bold" title="Pogrubienie (Ctrl+B)" aria-label="Pogrubienie"><i class="bi bi-type-bold"></i></button>
+    <button type="button" class="btn btn-outline btn-sm rd-format" data-command="italic" title="Kursywa (Ctrl+I)" aria-label="Kursywa"><i class="bi bi-type-italic"></i></button>
+    <button type="button" class="btn btn-outline btn-sm rd-format" data-command="underline" title="Podkreślenie (Ctrl+U)" aria-label="Podkreślenie"><i class="bi bi-type-underline"></i></button>
+    <button type="button" class="btn btn-outline btn-sm rd-format" data-command="insertUnorderedList" title="Lista punktowana" aria-label="Lista punktowana"><i class="bi bi-list-ul"></i></button>
+  </div>
+  <div class="rd-group">
+    <button type="button" class="btn btn-primary btn-sm" id="rd-save"><i class="bi bi-check2"></i> Zapisz poprawki</button>
+    <button type="button" class="btn btn-outline btn-sm" id="rd-pdf"><i class="bi bi-file-earmark-pdf"></i> Pobierz PDF</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="rd-reset" {% if not saved_at %}hidden{% endif %}><i class="bi bi-arrow-counterclockwise"></i> Przywróć oryginał</button>
+  </div>
+  <span class="rd-status" id="rd-status" role="status">{% if saved_at %}Zapisane poprawki z {{ saved_at | localdt }}{% else %}Treść z raportu, bez poprawek{% endif %}</span>
+</div>
+
+<p class="rd-hint">Poprawki dotyczą tylko dokumentu do druku. Sam raport i oryginalne zdjęcia się nie zmieniają.</p>
+
+<article class="rd-paper" aria-label="Podgląd dokumentu">
+  <header class="rd-head">
+    <img src="{{ url_for('static', filename='logo-mark.png') }}" alt="Kubiak i Profit System" class="rd-logo">
+    <h1 class="rd-title">{{ document_name }}</h1>
+  </header>
+
+  <table class="rd-info">
+    <tbody>
+      <tr><th scope="row">Numer raportu</th><td><strong>{{ report.number }}</strong></td><td></td></tr>
+      {% for key, label in fields %}
+      <tr data-field-row="{{ key }}">
+        <th scope="row"><label for="rd-f-{{ key }}">{{ label }}</label></th>
+        <td><input type="text" id="rd-f-{{ key }}" class="rd-input" data-field="{{ key }}" maxlength="500" value="{{ doc.fields[key] }}"></td>
+        <td class="rd-show"><label title="Pokaż w dokumencie"><input type="checkbox" data-show="{{ key }}" {% if key not in doc.hidden %}checked{% endif %}><span class="rd-sr">Pokaż: {{ label }}</span></label></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% for key, label in sections %}
+  <section class="rd-section" data-section-box="{{ key }}">
+    <div class="rd-bar">
+      <h2 id="rd-h-{{ key }}">{{ label }}</h2>
+      <label class="rd-toggle"><input type="checkbox" data-show="{{ key }}" {% if key not in doc.hidden %}checked{% endif %}> w dokumencie</label>
+    </div>
+    <div class="rd-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rd-h-{{ key }}"
+         data-section="{{ key }}">{{ doc.sections[key] | safe }}</div>
+  </section>
+  {% endfor %}
+
+  <section class="rd-section">
+    <div class="rd-bar">
+      <input type="text" id="rd-extra-heading" class="rd-heading-input" maxlength="500" value="{{ doc.extra.heading }}"
+             placeholder="Dodatkowa sekcja, np. Zalecenia" aria-label="Nagłówek dodatkowej sekcji">
+    </div>
+    <div class="rd-text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść dodatkowej sekcji"
+         id="rd-extra">{{ doc.extra.html | safe }}</div>
+  </section>
+
+  <section class="rd-section">
+    <div class="rd-bar">
+      <h2>Dokumentacja fotograficzna</h2>
+      <label class="rd-toggle"><input type="checkbox" data-show="photos" {% if 'photos' not in doc.hidden %}checked{% endif %}> w dokumencie</label>
+    </div>
+    <div class="rd-photos" id="rd-photos"></div>
+    {% if not doc.photos %}<p class="rd-empty">Ten raport nie ma zdjęć. Dodasz je na stronie raportu.</p>{% endif %}
+  </section>
+</article>
+
+<div class="rd-paint" id="rd-paint" role="dialog" aria-modal="true" aria-label="Rysowanie po zdjęciu" hidden>
+  <div class="rd-paint-bar">
+    <div class="rd-group" role="group" aria-label="Narzędzie">
+      <button type="button" class="btn btn-outline rd-tool" data-tool="arrow" title="Strzałka"><i class="bi bi-arrow-up-right"></i><span>Strzałka</span></button>
+      <button type="button" class="btn btn-outline rd-tool" data-tool="ellipse" title="Kółko"><i class="bi bi-circle"></i><span>Kółko</span></button>
+      <button type="button" class="btn btn-outline rd-tool" data-tool="rect" title="Prostokąt"><i class="bi bi-square"></i><span>Prostokąt</span></button>
+      <button type="button" class="btn btn-outline rd-tool" data-tool="pen" title="Pisak"><i class="bi bi-pencil"></i><span>Pisak</span></button>
+      <button type="button" class="btn btn-outline rd-tool" data-tool="text" title="Tekst"><i class="bi bi-fonts"></i><span>Tekst</span></button>
+    </div>
+    <div class="rd-group" role="group" aria-label="Kolor">
+      {% for color, name in colors %}
+      <button type="button" class="rd-color" data-color="{{ color }}" title="{{ name }}" aria-label="Kolor {{ name }}"></button>
+      {% endfor %}
+    </div>
+    <div class="rd-group">
+      <label class="rd-size">Grubość
+        <select id="rd-size" class="form-control">
+          <option value="1">mała</option>
+          <option value="2" selected>średnia</option>
+          <option value="3">duża</option>
+        </select>
+      </label>
+      <input type="text" id="rd-text" class="form-control" maxlength="200" placeholder="Wpisz tekst i dotknij zdjęcia" aria-label="Tekst na zdjęciu" hidden>
+    </div>
+    <div class="rd-group">
+      <button type="button" class="btn btn-outline" id="rd-undo"><i class="bi bi-arrow-90deg-left"></i> Cofnij</button>
+      <button type="button" class="btn btn-ghost" id="rd-clear">Wyczyść</button>
+      <button type="button" class="btn btn-ghost" id="rd-cancel">Anuluj</button>
+      <button type="button" class="btn btn-primary" id="rd-done"><i class="bi bi-check2"></i> Gotowe</button>
+    </div>
+  </div>
+  <div class="rd-paint-area"><canvas id="rd-canvas"></canvas></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="rd-data">{{ client_data | tojson }}</script>
+<script src="{{ url_for('static', filename='js/raport-dokument.js') }}"></script>
+{% endblock %}

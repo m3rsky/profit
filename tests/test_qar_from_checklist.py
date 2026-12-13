@@ -10,7 +10,7 @@ from test_app import login, logout, _csrf
 
 def _post_qar(client, item_id, **payload):
     """POST na endpoint tworzący QAR z punktu — z nagłówkiem CSRF (sesyjny)."""
-    return client.post(f'/qar/from-checklist-item/{item_id}', json=payload,
+    return client.post(f'/raporty/from-checklist-item/{item_id}', json=payload,
                        headers={'X-CSRF-Token': _csrf(client)})
 
 
@@ -21,11 +21,11 @@ def _new_report_with_item(client):
     with flask_app.app_context():
         tmpl_id = ChecklistTemplate.query.filter_by(name='Test szablon').first().id
     client.post('/checklist/new',
-                data={'template_id': tmpl_id, 'title': 'QAR-z-punktu',
+                data={'template_id': tmpl_id, 'title': 'RP-z-punktu',
                       '_csrf_token': token},
                 follow_redirects=True)
     with flask_app.app_context():
-        report = (Report.query.filter(Report.title.like('%QAR-z-punktu%'))
+        report = (Report.query.filter(Report.title.like('%RP-z-punktu%'))
                   .order_by(Report.id.desc()).first())
         item = report.items.first()
         return report.id, item.id
@@ -37,7 +37,7 @@ def _cleanup():
     with flask_app.app_context():
         ReportItem.query.filter(ReportItem.qar_report_id.isnot(None)).update(
             {'qar_report_id': None}, synchronize_session=False)
-        QARReport.query.filter(QARReport.number.like('QAR-%')).filter(
+        QARReport.query.filter(QARReport.number.like('RP-%')).filter(
             QARReport.title.in_(['Zadanie testowe', 'Pęknięta spoina',
                                  'Zła kategoria', 'Dobra kategoria', 'Z fotką'])).delete(
             synchronize_session=False)
@@ -52,7 +52,7 @@ class TestQarFromChecklistItem:
         assert resp.status_code == 200
         data = resp.get_json()
         assert data['ok'] is True
-        assert data['number'].startswith('QAR-')
+        assert data['number'].startswith('RP-')
         with flask_app.app_context():
             item = db.session.get(ReportItem, item_id)
             assert item.qar_report_id is not None

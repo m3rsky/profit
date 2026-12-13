@@ -224,6 +224,6 @@ def generate_briefing_payload(start_date, end_date):
     """Buduje pełny, zanonimizowany payload (QAR + QC) gotowy do wysyłki do Claude API."""
     return {
         'okres': {'od': start_date.isoformat(), 'do': end_date.isoformat()},
-        'niezgodnosci_qar': aggregate_qar(start_date, end_date),
+        'raporty_produkcyjne': aggregate_qar(start_date, end_date),
         'kontrola_jakosci': aggregate_qc(start_date, end_date),
     }

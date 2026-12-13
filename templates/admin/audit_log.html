@@ -25,13 +25,13 @@
           <tr>
             <td class="text-nowrap">{{ log.created_at | localdt }}</td>
             <td>{{ log.user.username if log.user else '–' }}</td>
-            <td><span class="audit-action audit-{{ log.action }}">{{ log.action }}</span></td>
+            <td><span class="audit-action audit-{{ log.action }}">{{ log.action | replace('qar_', 'raport_') }}</span></td>
             <td>
               {% if log.target_type and log.target_id %}
-                {{ log.target_type }}/#{{ log.target_id }}
+                {{ log.target_type | replace('qar_report', 'raport') | replace('qar_category', 'kategoria_raportu') }}/#{{ log.target_id }}
               {% else %}–{% endif %}
             </td>
-            <td class="audit-detail">{{ log.detail or '–' }}</td>
+            <td class="audit-detail">{{ (log.detail or 'Brak') | replace('QAR-', 'RP-') | replace('QAR', 'raport') }}</td>
             <td class="text-nowrap">{{ log.ip or '–' }}</td>
           </tr>
           {% endfor %}
