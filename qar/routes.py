@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 
 from flask import (render_template, redirect, url_for, request,
-                   flash, abort, current_app, jsonify, send_from_directory)
+                   flash, abort, current_app, jsonify, send_from_directory, send_file)
 from flask_login import login_required, current_user
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
@@ -663,9 +663,12 @@ def document_editor(report_id):
     stored = report.document
     doc = document.build(report, stored.payload if stored else None)
     client_data = {
-        'photos': [{'id': p['id'], 'url': url_for('qar.serve_photo', filename=p['filename']),
-                    'caption': p['caption'], 'hidden': p['hidden'], 'size': p['size'],
-                    'shapes': p['shapes']} for p in doc['photos']],
+        'photos': [{'url': url_for('qar.serve_photo', filename=p['filename']),
+                    **{k: v for k, v in p.items() if k != 'filename'}} for p in doc['photos']],
+        'layout': doc['layout'],
+        'background_url': url_for('qar.document_background', report_id=report.id),
+        'pdfjs_url': url_for('static', filename='vendor/pdfjs/pdf.min.js'),
+        'worker_url': url_for('static', filename='vendor/pdfjs/pdf.worker.min.js'),
         'save_url': url_for('qar.save_document', report_id=report.id),
         'reset_url': url_for('qar.reset_document', report_id=report.id),
         'pdf_url': url_for('qar.export_pdf', report_id=report.id),
@@ -676,16 +679,36 @@ def document_editor(report_id):
                            saved_at=stored.updated_at if stored else None)
 
 
+def _document_data(report):
+    """Sprawdzone dane z edytora: (dane, None) albo (None, odpowiedź z błędem)."""
+    if (request.content_length or 0) > _MAX_DOCUMENT_BYTES:
+        return None, (jsonify({'ok': False, 'error': 'Dokument jest za duży. Usuń część zaznaczeń.'}), 413)
+    try:
+        return document.clean(report, request.get_json(silent=True)), None
+    except document.DocumentError as exc:
+        return None, (jsonify({'ok': False, 'error': str(exc)}), 400)
+
+
+@qar_bp.route('/<int:report_id>/dokument/tlo', methods=['POST'])
+@login_required
+def document_background(report_id):
+    """Strony z samym tekstem z niezapisanych poprawek, tło edytora układu dowolnego."""
+    from .pdf_export import build_pdf
+    report = _document_report(report_id)
+    data, error = _document_data(report)
+    if error:
+        return error
+    buf, _ = build_pdf(report, current_app.config.get('QAR_UPLOAD_FOLDER', ''), stored=data, with_photos=False)
+    return send_file(buf, mimetype='application/pdf', max_age=0)
+
+
 @qar_bp.route('/<int:report_id>/dokument', methods=['POST'])
 @login_required
 def save_document(report_id):
     report = _document_report(report_id)
-    if (request.content_length or 0) > _MAX_DOCUMENT_BYTES:
-        return jsonify({'ok': False, 'error': 'Dokument jest za duży. Usuń część zaznaczeń.'}), 413
-    try:
-        data = document.clean(report, request.get_json(silent=True))
-    except document.DocumentError as exc:
-        return jsonify({'ok': False, 'error': str(exc)}), 400
+    data, error = _document_data(report)
+    if error:
+        return error
     stored = report.document or QARDocument(report=report)
     stored.data = json.dumps(data, ensure_ascii=False)
     stored.updated_by_id = current_user.id

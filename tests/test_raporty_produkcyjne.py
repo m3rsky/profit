@@ -140,7 +140,7 @@ def test_editor_saves_only_differences_and_pdf_uses_them(client, report):
                                  '<ul><li onclick="x()">punkt pierwszy</li></ul><img src=x onerror=y>'},
         'extra': {'heading': 'Zalecenia', 'html': '<p>Sprawdzić zawias</p>'},
         'hidden': ['author'],
-        'photos': [{'id': second, 'size': 'full', 'caption': 'Zbliżenie', 'shapes': [
+        'photos': [{'id': second, 'width': 12, 'caption': 'Zbliżenie', 'shapes': [
                         {'type': 'rect', 'color': '#d60000', 'size': 3, 'points': [[0.25, 0.25], [0.75, 0.75]]}]},
                    {'id': first, 'hidden': True, 'caption': 'Widok z przodu', 'shapes': []},
                    {'id': 999999}]})
@@ -248,3 +248,102 @@ def test_permissions(client, report):
         expected = 403
     assert client.get(f'/raporty/{report.id}/dokument').status_code == expected
     assert _save(client, report.id, {}).status_code == expected
+
+
+# ── Układ zdjęć: rzędy, obrót, przycięcie, dowolne miejsce ───────────────────
+
+def _image_rects(page):
+    """Prostokąty zdjęć na stronie bez logo (ułamki szerokości i wysokości strony)."""
+    rects = []
+    for item in page.get_images(full=True):
+        if item[2] == 256 and item[3] == 128:
+            continue
+        for r in page.get_image_rects(item[0]):
+            rects.append((r.x0 / page.rect.width, r.y0 / page.rect.height,
+                          r.width / page.rect.width, r.height / page.rect.height))
+    return rects
+
+
+def test_layout_values_are_validated(client, report):
+    _admin(client)
+    first, second = sorted(p.id for p in report.photos.all())
+    assert _save(client, report.id, {'layout': 'free', 'photos': [
+        {'id': first, 'width': 5, 'rotate': 45, 'crop': [-1, 0.99, 7, 'a'], 'place': {'page': 'x'}},
+    ]}).status_code == 400
+    _save(client, report.id, {'layout': 'cokolwiek', 'photos': [
+        {'id': first, 'width': 5, 'rotate': 45, 'crop': [-1, 2, 7, 0], 'place': {'page': 99, 'x': 0, 'y': 0, 'w': 1}},
+        {'id': second, 'width': 8, 'rotate': 90, 'crop': [0.1, 0.2, 0.5, 0.5], 'page_break': True,
+         'place': {'page': 1, 'x': 5, 'y': -1, 'w': 9}}]})
+    data = QARDocument.query.filter_by(report_id=report.id).one().payload
+    assert 'layout' not in data
+    bad, good = data['photos']
+    assert bad['width'] == 6 and 'rotate' not in bad and 'place' not in bad
+    assert bad['crop'] == [0.0, 0.95, 1.0, 0.05]
+    assert good['width'] == 8 and good['rotate'] == 90 and good['crop'] == [0.1, 0.2, 0.5, 0.5]
+    assert good['page_break'] is True and good['place'] == {'page': 1, 'x': 0.98, 'y': 0.0, 'w': 1.0}
+
+
+def test_rotate_and_crop_change_printed_photo(app, report, tmp_path):
+    path = str(tmp_path / 'qar_test0.jpg')   # 800 x 600
+    assert document.render_photo(path, [], 90)[1:] == (600, 800)
+    assert document.render_photo(path, [], 0, [0.25, 0.0, 0.5, 1.0])[1:] == (400, 600)
+    assert document.render_photo(path, [], 90, [0.0, 0.0, 1.0, 0.5])[1:] == (600, 400)
+
+
+def test_rows_are_packed_like_the_grid():
+    from qar.pdf_export import _photo_rows
+    photos = [{'width': w, 'page_break': b} for w, b in
+              ((4, False), (4, False), (4, False), (8, False), (6, False), (6, True), (6, False), (12, False))]
+    assert [[p['width'] for p in row] for row in _photo_rows(photos)] == [[4, 4, 4], [8], [6], [6, 6], [12]]
+
+
+def test_page_break_starts_new_page(client, report):
+    _admin(client)
+    first, second = sorted(p.id for p in report.photos.all())
+    assert _pdf(client, report.id)[1].page_count == 1
+    _save(client, report.id, {'photos': [{'id': first}, {'id': second, 'page_break': True}]})
+    pdf = _pdf(client, report.id)[1]
+    assert pdf.page_count == 2 and len(_image_rects(pdf[1])) == 1
+
+
+def test_free_layout_puts_photos_where_placed(client, report):
+    _admin(client)
+    first, second = sorted(p.id for p in report.photos.all())
+    _save(client, report.id, {'layout': 'free', 'photos': [
+        {'id': first, 'caption': 'Na pierwszej', 'place': {'page': 0, 'x': 0.5, 'y': 0.7, 'w': 0.3}},
+        {'id': second, 'caption': 'Na trzeciej', 'place': {'page': 2, 'x': 0.1, 'y': 0.2, 'w': 0.6}}]})
+    _, pdf, text = _pdf(client, report.id)
+    assert pdf.page_count == 3 and 'Dokumentacja fotograficzna' not in text
+    (x, y, w, _), = _image_rects(pdf[0])
+    assert abs(x - 0.5) < .01 and abs(y - 0.7) < .01 and abs(w - 0.3) < .01
+    assert _image_rects(pdf[1]) == []
+    (x, y, w, _), = _image_rects(pdf[2])
+    assert abs(x - 0.1) < .01 and abs(y - 0.2) < .01 and abs(w - 0.6) < .01
+    assert 'Na pierwszej' in pdf[0].get_text() and 'Na trzeciej' in pdf[2].get_text()
+
+
+def test_free_layout_places_new_photos_after_text(client, report):
+    _admin(client)
+    _save(client, report.id, {'layout': 'free'})
+    pdf = _pdf(client, report.id)[1]
+    assert pdf.page_count == 2 and len(_image_rects(pdf[1])) == 2
+
+
+def test_background_is_unsaved_text_without_photos(client, report):
+    _admin(client)
+    response = _post(client, f'/raporty/{report.id}/dokument/tlo',
+                     {'layout': 'free', 'fields': {'title': 'Tytuł z podglądu'}})
+    assert response.status_code == 200 and response.mimetype == 'application/pdf'
+    pdf = fitz.open(stream=response.data, filetype='pdf')
+    assert 'Tytuł z podglądu' in pdf[0].get_text() and _image_rects(pdf[0]) == []
+    assert QARDocument.query.filter_by(report_id=report.id).count() == 0
+    # Czcionki standardowe nie są osadzone, więc żaden tekst nie może ich używać (podgląd w przeglądarce).
+    fonts = {span['font'].split('+')[-1] for block in pdf[0].get_text('dict')['blocks']
+             for line in block.get('lines', []) for span in line['spans']}
+    assert fonts and all(name.startswith('DejaVu') for name in fonts), fonts
+
+
+def test_old_saved_size_still_works(app, report):
+    photo = report.photos.first()
+    merged = document.build(report, {'photos': [{'id': photo.id, 'filename': photo.filename, 'size': 'full'}]})
+    assert merged['photos'][0]['width'] == 12 and merged['layout'] == 'rows'

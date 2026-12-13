@@ -49,5 +49,7 @@ def test_vendor_files_are_served(client):
     for url in ('/static/vendor/html5-qrcode/html5-qrcode.min.js',
                 '/static/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
                 '/static/vendor/chartjs/chart.umd.js',
-                '/static/vendor/sortablejs/Sortable.min.js'):
+                '/static/vendor/sortablejs/Sortable.min.js',
+                '/static/vendor/pdfjs/pdf.min.js',
+                '/static/vendor/pdfjs/pdf.worker.min.js'):
         assert client.get(url).status_code == 200, url

@@ -1,8 +1,11 @@
 """Dokument "Raport produkcyjny": treść do druku z poprawkami użytkownika.
 
 Raport zostaje bez zmian. W `QARDocument.data` zapisywane są tylko różnice względem raportu
-(pola, sekcje, zdjęcia: kolejność, podpis, rozmiar, ukrycie, zaznaczenia), więc nietknięte
-fragmenty dalej pochodzą z raportu.
+(pola, sekcje, zdjęcia: kolejność, podpis, szerokość, obrót, przycięcie, położenie na stronie,
+ukrycie, zaznaczenia), więc nietknięte fragmenty dalej pochodzą z raportu.
+
+Układ zdjęć: 'rows' (rzędy na siatce 12 kolumn, po tekście) albo 'free' (dowolne miejsce na stronach A4).
+Zaznaczenia są we współrzędnych zdjęcia po obrocie i przycięciu, edytor przelicza je przy zmianie.
 """
 import os
 import re
@@ -41,6 +44,16 @@ MAX_SHAPES = 200
 MAX_POINTS = 2000
 MAX_TEXT = 200
 RENDER_MAX_SIDE = 2000
+
+LAYOUTS = ('rows', 'free')
+WIDTHS = (4, 6, 8, 12)          # kolumny z 12: 1/3, 1/2, 2/3, cała szerokość
+ROTATIONS = (0, 90, 180, 270)
+FULL_CROP = [0.0, 0.0, 1.0, 1.0]
+MIN_CROP = 0.05
+MAX_PAGES = 40
+PAGE_RATIO = 297 / 210          # wysokość A4 do szerokości
+# Automatyczne rozmieszczenie w układzie dowolnym: 2 kolumny, 3 rzędy (te same liczby w edytorze).
+AUTO_X, AUTO_Y, AUTO_W, AUTO_H = (0.07, 0.51), (0.05, 0.35, 0.65), 0.42, 0.26
 
 
 class DocumentError(ValueError):
@@ -157,14 +170,14 @@ def plain_to_rich(text):
 
 # ── Zaznaczenia na zdjęciach ─────────────────────────────────────────────────
 
-def _unit(value):
+def _unit(value, low=0.0, high=1.0):
     try:
         number = float(value)
     except (TypeError, ValueError):
         raise DocumentError('Nieprawidłowe zaznaczenie na zdjęciu.')
     if number != number:  # NaN
         raise DocumentError('Nieprawidłowe zaznaczenie na zdjęciu.')
-    return round(min(1.0, max(0.0, number)), 4)
+    return round(min(high, max(low, number)), 4)
 
 
 def clean_shapes(shapes):
@@ -183,7 +196,7 @@ def clean_shapes(shapes):
         for point in points:
             if not isinstance(point, (list, tuple)) or len(point) != 2:
                 raise DocumentError('Nieprawidłowe zaznaczenie na zdjęciu.')
-            clean.append([_unit(point[0]), _unit(point[1])])
+            clean.append([_unit(point[0], -3.0, 4.0), _unit(point[1], -3.0, 4.0)])
         shape = {'type': raw['type'], 'color': color, 'size': size, 'points': clean}
         if raw['type'] == 'text':
             text = str(raw.get('text') or '').strip()[:MAX_TEXT]
@@ -233,10 +246,44 @@ def _draw(image, shapes):
                       stroke_width=max(1, size // 12), stroke_fill=outline)
 
 
-def render_photo(path, shapes):
-    """Zdjęcie z obrotem wg EXIF i naniesionymi zaznaczeniami jako JPEG w pamięci: (bufor, szer, wys)."""
+def clean_crop(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return list(FULL_CROP)
+    x, y = _unit(value[0], 0, 1 - MIN_CROP), _unit(value[1], 0, 1 - MIN_CROP)
+    return [x, y, _unit(value[2], MIN_CROP, round(1 - x, 4)), _unit(value[3], MIN_CROP, round(1 - y, 4))]
+
+
+def clean_place(value):
+    """Położenie na stronie w układzie dowolnym: ułamki szerokości i wysokości A4."""
+    if not isinstance(value, dict):
+        return None
+    page = value.get('page')
+    if not isinstance(page, int) or isinstance(page, bool) or not 0 <= page < MAX_PAGES:
+        return None
+    return {'page': page, 'x': _unit(value.get('x'), 0, 0.98), 'y': _unit(value.get('y'), 0, 0.98),
+            'w': _unit(value.get('w'), 0.08, 1)}
+
+
+def auto_place(index, first_page, aspect):
+    """Miejsce dla zdjęcia bez ustawionego położenia (aspect = szerokość / wysokość)."""
+    page, slot = divmod(index, 6)
+    row, column = divmod(slot, 2)
+    return {'page': min(first_page + page, MAX_PAGES - 1), 'x': AUTO_X[column], 'y': AUTO_Y[row],
+            'w': round(min(AUTO_W, AUTO_H * PAGE_RATIO * aspect), 4)}
+
+
+def render_photo(path, shapes, rotate=0, crop=None):
+    """Zdjęcie gotowe do druku jako JPEG w pamięci: (bufor, szer, wys).
+    Kolejność: obrót wg EXIF, obrót użytkownika, przycięcie, zaznaczenia."""
     with PILImage.open(path) as source:
         image = ImageOps.exif_transpose(source).convert('RGB')
+    if rotate in (90, 180, 270):
+        image = image.rotate(-rotate, expand=True)
+    if crop and list(crop) != FULL_CROP:
+        x, y, w, h = crop
+        iw, ih = image.size
+        left, top = round(x * iw), round(y * ih)
+        image = image.crop((left, top, max(left + 1, round((x + w) * iw)), max(top + 1, round((y + h) * ih))))
     if max(image.size) > RENDER_MAX_SIDE:
         image.thumbnail((RENDER_MAX_SIDE, RENDER_MAX_SIDE))
     if shapes:
@@ -286,15 +333,21 @@ def build(report, stored=None):
     for entry in entries:
         photo = photos[entry['id']]
         caption = entry.get('caption')
+        width = entry.get('width') or (12 if entry.get('size') == 'full' else 6)
         merged.append({
             'id': photo.id,
             'filename': photo.filename,
             'caption': (photo.caption or '') if caption is None else caption,
             'hidden': bool(entry.get('hidden')),
-            'size': entry.get('size') or 'half',
+            'width': width,
+            'rotate': entry.get('rotate') or 0,
+            'crop': entry.get('crop') or list(FULL_CROP),
+            'page_break': bool(entry.get('page_break')),
+            'place': entry.get('place'),
             'shapes': entry.get('shapes') or [],
         })
     return {'fields': fields, 'sections': sections, 'extra': extra,
+            'layout': stored.get('layout') or 'rows',
             'hidden': list(stored.get('hidden', [])), 'photos': merged}
 
 
@@ -342,8 +395,18 @@ def clean(report, payload):
             continue
         seen.add(entry['id'])
         item = {'id': entry['id'], 'filename': own[entry['id']].filename, 'hidden': bool(entry.get('hidden')),
-                'size': 'full' if entry.get('size') == 'full' else 'half',
+                'width': entry.get('width') if entry.get('width') in WIDTHS else 6,
                 'shapes': clean_shapes(entry.get('shapes') or [])}
+        if entry.get('rotate') in ROTATIONS and entry['rotate']:
+            item['rotate'] = entry['rotate']
+        crop = clean_crop(entry.get('crop'))
+        if crop != FULL_CROP:
+            item['crop'] = crop
+        if entry.get('page_break'):
+            item['page_break'] = True
+        place = clean_place(entry.get('place'))
+        if place:
+            item['place'] = place
         caption = entry.get('caption')
         if caption is not None:
             caption = ' '.join(str(caption).split())[:MAX_TEXT]
@@ -352,6 +415,8 @@ def clean(report, payload):
         photos.append(item)
 
     data = {'fields': fields, 'sections': sections, 'hidden': hidden, 'photos': photos}
+    if payload.get('layout') == 'free':
+        data['layout'] = 'free'
     if extra['heading'] or extra['html']:
         data['extra'] = extra
     return data

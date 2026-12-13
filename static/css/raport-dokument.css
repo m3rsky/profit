@@ -36,15 +36,36 @@
 .rd-text ul, .rd-text ol { padding-left: 22px; }
 .rd-off { opacity: .4; }
 
-.rd-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
-.rd-photo { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #d0dce8; border-radius: 6px; }
-.rd-photo.full { grid-column: 1 / -1; }
-.rd-photo canvas { display: block; width: 100%; height: auto; background: #eef1f4; cursor: pointer; }
-.rd-photo .rd-input { border-color: #d0dce8; text-align: center; font-size: 0.929rem; }
-.rd-photo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.rd-photo-tools .btn { min-height: 36px; }
-.rd-photo-tools label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 0.858rem; }
+.rd-layout-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; font-size: 0.929rem; }
+.rd-layout-bar .btn { min-height: 40px; }
+.rd-mode[aria-pressed="true"], .rd-photobar [aria-pressed="true"] { background: #1257a8 !important; color: #fff !important; }
+.rd-help { margin: 6px 0; font-size: 0.858rem; color: #4a586a; }
+/* Siatka 12 kolumn jak w PDF: te same szerokości dają te same rzędy. */
+.rd-photos { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; margin: 0 -3px; }
+.rd-photos.free { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rd-photo { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 3px; border-radius: 4px; }
+.rd-photo.selected { background: #dcebfb; box-shadow: inset 0 0 0 2px #1257a8; }
+.rd-photo.sortable-ghost { opacity: .35; }
+.rd-frame { position: relative; }
+.rd-frame canvas { display: block; width: 100%; height: auto; background: #eef1f4; cursor: grab; -webkit-touch-callout: none; user-select: none; }
+.rd-grip { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0; border: 2px solid #fff; border-radius: 6px 0 0 0; background: #1257a8; color: #fff;
+  cursor: nwse-resize; touch-action: none; }
+.rd-grip i { transform: scaleX(-1); }
+.rd-photo .rd-input { min-width: 0; border-color: #d0dce8; text-align: center; font-size: 0.858rem; }
+.rd-break { grid-column: 1 / -1; margin: 10px 3px 4px; border-top: 2px dashed #1257a8; color: #1257a8; font-size: 0.858rem; text-align: center; }
+.rd-removed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; font-size: 0.858rem; color: #4a586a; }
+.rd-removed[hidden] { display: none; }
+.rd-removed canvas { width: 56px; height: auto; margin-right: 6px; opacity: .6; }
 .rd-empty { padding: 12px 0; color: #4a586a; }
+
+.rd-photobar { position: fixed; left: 50%; bottom: 12px; z-index: 250; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; gap: 6px; width: max-content; max-width: calc(100% - 16px); padding: 8px; transform: translateX(-50%);
+  background: var(--erp-panel, #fff); border: 1px solid var(--erp-border, #c5cdd7); border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.rd-photobar[hidden], .rd-photobar [hidden] { display: none !important; }
+.rd-photobar .btn { min-height: 44px; }
+body.rd-bar-open .rd-paper { margin-bottom: 160px; }
 
 .rd-paint { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: #101722; }
 .rd-paint[hidden] { display: none; }
@@ -65,7 +86,36 @@
 .rd-paint-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
 #rd-canvas { max-width: 100%; max-height: 100%; touch-action: none; cursor: crosshair; background: #fff; }
 
+.rd-paint-title { font-size: 0.929rem; }
+.rd-crop-stage { position: relative; overflow: hidden; max-width: 100%; max-height: 100%; touch-action: none; }
+#rd-crop-canvas { display: block; max-width: calc(100vw - 32px); max-height: calc(100vh - 180px); }
+.rd-crop-box { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(10, 15, 25, .6); cursor: move; }
+.rd-corner { position: absolute; width: 36px; height: 36px; border: 5px solid #ffd400; }
+.rd-corner[data-corner="nw"] { left: -2px; top: -2px; border-right: 0; border-bottom: 0; cursor: nwse-resize; }
+.rd-corner[data-corner="ne"] { right: -2px; top: -2px; border-left: 0; border-bottom: 0; cursor: nesw-resize; }
+.rd-corner[data-corner="sw"] { left: -2px; bottom: -2px; border-right: 0; border-top: 0; cursor: nesw-resize; }
+.rd-corner[data-corner="se"] { right: -2px; bottom: -2px; border-left: 0; border-top: 0; cursor: nwse-resize; }
+
+.rd-pages { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 8px 40px; }
+.rd-page { position: relative; width: 100%; max-width: 794px; margin: 0 auto 20px; aspect-ratio: 210 / 297; background: #fff; container-type: inline-size; }
+.rd-page-bg { display: block; width: 100%; height: 100%; }
+.rd-page-number { position: absolute; top: 4px; right: 8px; font-size: 0.858rem; color: #4a586a; }
+.rd-placed { position: absolute; z-index: 1; cursor: move; touch-action: none; user-select: none; }
+.rd-placed canvas { display: block; width: 100%; height: auto; pointer-events: none; }
+.rd-placed.selected { outline: 3px solid #1257a8; z-index: 2; }
+.rd-placed .rd-grip { width: 32px; height: 32px; }
+/* Podpis jak w PDF: 8 pt na stronie A4 o szerokości 595 pt. */
+.rd-placed-caption { position: absolute; top: 100%; left: 0; width: 100%; margin-top: .5cqw; color: #5f6b7a; font-size: 1.34cqw;
+  line-height: 1.4; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+
 @media (max-width: 768px) {
+  #rd-reset span { display: none; }
+  .rd-photobar { bottom: 6px; gap: 4px; padding: 6px; }
+  .rd-photobar .btn { padding-left: 10px; padding-right: 10px; }
+  .rd-photobar .btn[data-act] span { display: none; }
+  .rd-photo .rd-input { display: none; }
+  .rd-photo.selected .rd-input { display: block; }
+  .rd-grip { width: 32px !important; height: 32px !important; }
   .rd-toolbar { gap: 6px 10px; padding: 6px 8px; }
   .rd-paint-bar { gap: 6px 12px; padding: 6px 8px; }
   .rd-paint-bar .btn { padding-left: 10px; padding-right: 10px; }
@@ -76,7 +126,6 @@
   .rd-info, .rd-info tbody, .rd-info tr, .rd-info th, .rd-info td { display: block; width: auto !important; }
   .rd-info tr { display: grid; grid-template-columns: minmax(0, 1fr) 44px; margin-bottom: 6px; }
   .rd-info th { grid-column: 1 / -1; }
-  .rd-photos { grid-template-columns: minmax(0, 1fr); }
   .rd-tool span { display: none; }
   .rd-tool { min-width: 48px; }
   #rd-text { width: 100%; }

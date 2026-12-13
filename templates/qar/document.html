@@ -18,7 +18,7 @@
   <div class="rd-group">
     <button type="button" class="btn btn-primary btn-sm" id="rd-save"><i class="bi bi-check2"></i> Zapisz poprawki</button>
     <button type="button" class="btn btn-outline btn-sm" id="rd-pdf"><i class="bi bi-file-earmark-pdf"></i> Pobierz PDF</button>
-    <button type="button" class="btn btn-ghost btn-sm" id="rd-reset" {% if not saved_at %}hidden{% endif %}><i class="bi bi-arrow-counterclockwise"></i> Przywróć oryginał</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="rd-reset" title="Przywróć oryginał" aria-label="Przywróć oryginał" {% if not saved_at %}hidden{% endif %}><i class="bi bi-arrow-counterclockwise"></i> <span>Przywróć oryginał</span></button>
   </div>
   <span class="rd-status" id="rd-status" role="status">{% if saved_at %}Zapisane poprawki z {{ saved_at | localdt }}{% else %}Treść z raportu, bez poprawek{% endif %}</span>
 </div>
@@ -69,10 +69,76 @@
       <h2>Dokumentacja fotograficzna</h2>
       <label class="rd-toggle"><input type="checkbox" data-show="photos" {% if 'photos' not in doc.hidden %}checked{% endif %}> w dokumencie</label>
     </div>
+    {% if doc.photos %}
+    <div class="rd-layout-bar">
+      <span id="rd-layout-label">Układ zdjęć:</span>
+      <div class="rd-group" role="group" aria-labelledby="rd-layout-label">
+        <button type="button" class="btn btn-outline btn-sm rd-mode" data-layout="rows"><i class="bi bi-grid"></i> Rzędy</button>
+        <button type="button" class="btn btn-outline btn-sm rd-mode" data-layout="free"><i class="bi bi-arrows-move"></i> Dowolny</button>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="rd-arrange" hidden><i class="bi bi-file-earmark"></i> Rozmieść na stronach</button>
+    </div>
+    <p class="rd-help" id="rd-help"></p>
     <div class="rd-photos" id="rd-photos"></div>
-    {% if not doc.photos %}<p class="rd-empty">Ten raport nie ma zdjęć. Dodasz je na stronie raportu.</p>{% endif %}
+    <div class="rd-removed" id="rd-removed" hidden></div>
+    {% else %}
+    <p class="rd-empty">Ten raport nie ma zdjęć. Dodasz je na stronie raportu.</p>
+    {% endif %}
   </section>
 </article>
+
+<div class="rd-photobar" id="rd-photobar" role="toolbar" aria-label="Wybrane zdjęcie" hidden>
+  <button type="button" class="btn btn-outline" data-act="draw" title="Rysuj po zdjęciu"><i class="bi bi-brush"></i> <span>Rysuj</span></button>
+  <button type="button" class="btn btn-outline" data-act="crop" title="Przytnij"><i class="bi bi-crop"></i> <span>Przytnij</span></button>
+  <button type="button" class="btn btn-outline" data-act="rotate" title="Obróć w prawo"><i class="bi bi-arrow-clockwise"></i> <span>Obróć</span></button>
+  <button type="button" class="btn btn-outline rd-rows-only" data-act="prev" title="Przesuń wcześniej" aria-label="Przesuń wcześniej"><i class="bi bi-arrow-left"></i></button>
+  <button type="button" class="btn btn-outline rd-rows-only" data-act="next" title="Przesuń dalej" aria-label="Przesuń dalej"><i class="bi bi-arrow-right"></i></button>
+  <label class="rd-size rd-rows-only">Rozmiar
+    <select id="rd-width" class="form-control">
+      <option value="4">1/3</option>
+      <option value="6">1/2</option>
+      <option value="8">2/3</option>
+      <option value="12">cała</option>
+    </select>
+  </label>
+  <button type="button" class="btn btn-outline rd-rows-only" data-act="break" title="Od nowej strony" aria-pressed="false"><i class="bi bi-file-earmark-break"></i> <span>Od nowej strony</span></button>
+  <button type="button" class="btn btn-ghost" data-act="hide" title="Nie drukuj tego zdjęcia"><i class="bi bi-eye-slash"></i> <span>Nie drukuj</span></button>
+  <button type="button" class="btn btn-ghost" data-act="close" title="Zamknij" aria-label="Zamknij"><i class="bi bi-x-lg"></i></button>
+</div>
+
+<div class="rd-paint" id="rd-crop" role="dialog" aria-modal="true" aria-label="Przycinanie zdjęcia" hidden>
+  <div class="rd-paint-bar">
+    <span class="rd-paint-title">Przeciągnij rogi ramki</span>
+    <div class="rd-group">
+      <button type="button" class="btn btn-outline" id="rd-crop-all">Cały obraz</button>
+      <button type="button" class="btn btn-ghost" id="rd-crop-cancel">Anuluj</button>
+      <button type="button" class="btn btn-primary" id="rd-crop-done"><i class="bi bi-check2"></i> Gotowe</button>
+    </div>
+  </div>
+  <div class="rd-paint-area">
+    <div class="rd-crop-stage" id="rd-crop-stage">
+      <canvas id="rd-crop-canvas"></canvas>
+      <div class="rd-crop-box" id="rd-crop-box">
+        <span class="rd-corner" data-corner="nw"></span><span class="rd-corner" data-corner="ne"></span>
+        <span class="rd-corner" data-corner="sw"></span><span class="rd-corner" data-corner="se"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="rd-paint" id="rd-layout" role="dialog" aria-modal="true" aria-label="Rozmieszczenie zdjęć na stronach" hidden>
+  <div class="rd-paint-bar">
+    <span class="rd-paint-title">Przeciągaj zdjęcia, rozmiar zmieniasz za róg</span>
+    <div class="rd-group">
+      <button type="button" class="btn btn-outline" id="rd-page-add"><i class="bi bi-file-earmark-plus"></i> Dodaj stronę</button>
+      <button type="button" class="btn btn-outline" id="rd-auto">Ułóż automatycznie</button>
+      <button type="button" class="btn btn-outline" id="rd-front" disabled>Na wierzch</button>
+      <button type="button" class="btn btn-ghost" id="rd-layout-cancel">Anuluj</button>
+      <button type="button" class="btn btn-primary" id="rd-layout-done"><i class="bi bi-check2"></i> Gotowe</button>
+    </div>
+  </div>
+  <div class="rd-pages" id="rd-pages"></div>
+</div>
 
 <div class="rd-paint" id="rd-paint" role="dialog" aria-modal="true" aria-label="Rysowanie po zdjęciu" hidden>
   <div class="rd-paint-bar">
@@ -111,5 +177,6 @@
 
 {% block scripts %}
 <script type="application/json" id="rd-data">{{ client_data | tojson }}</script>
+<script src="{{ url_for('static', filename='vendor/sortablejs/Sortable.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/raport-dokument.js') }}"></script>
 {% endblock %}
