@@ -360,3 +360,144 @@ class TestScreenMarkup:
         logout(client)
         assert 'drawBriefingCharts' in html and 'chartBlockHtml' in html
         assert 'vendor/chartjs/chart.umd.js' in html
+
+
+# ── Generowanie w tle (serwer przerywa żądania po ok. 30 s) ──────────────────
+
+class TestAsyncGeneration:
+    def _login(self, client):
+        login(client, 'admin', 'Admin1234!')
+        return _csrf(client)
+
+    def test_post_returns_immediately_and_job_finishes_later(self, client, app, briefing_fixtures,
+                                                             monkeypatch):
+        import app as app_module
+        started = []
+
+        class FakeThread:
+            def __init__(self, target, args, daemon):
+                self.target, self.args = target, args
+
+            def start(self):
+                started.append(self)
+
+        monkeypatch.setattr(app_module.threading, 'Thread', FakeThread)
+        monkeypatch.setitem(flask_app.config, 'TESTING', False)
+        flask_app.config['ANTHROPIC_API_KEY'] = 'test-key'
+        monkeypatch.setattr(briefing_service, 'call_claude', lambda payload, client=None: {
+            'content': '## Podsumowanie\nGotowe.', 'model': 'claude-sonnet-5',
+            'input_tokens': 3, 'output_tokens': 2})
+        token = self._login(client)
+        resp = client.post('/admin/briefing/generate',
+                           data={'start_date': '2019-01-01', 'end_date': '2019-01-31'},
+                           headers={'X-CSRF-Token': token})
+        assert resp.status_code == 202
+        body = resp.get_json()
+        assert body['pending'] is True and 'briefing' not in body
+        bid = body['id']
+        assert len(started) == 1
+        assert client.get(f'/admin/briefing/{bid}').get_json() == {'success': True, 'status': 'running'}
+        # wynik pojawia się po zakończeniu zadania, bez trzymania żądania
+        started[0].target(*started[0].args)
+        done = client.get(f'/admin/briefing/{bid}').get_json()
+        assert done['status'] == 'done' and done['briefing']['charts']
+        logout(client)
+
+    def test_job_error_is_reported_through_polling(self, client, app, briefing_fixtures, monkeypatch):
+        import app as app_module
+
+        def boom(payload, client=None):
+            raise briefing_service.BriefingGenerationError('Claude odmówił.')
+        monkeypatch.setattr(briefing_service, 'call_claude', boom)
+        with app.app_context():
+            admin = User.query.filter_by(username='admin').first()
+            b = DailyBriefing(start_date=QC_START, end_date=QC_END, generated_by_user_id=admin.id,
+                              model_used='m', content='', status='running')
+            db.session.add(b)
+            db.session.commit()
+            bid = b.id
+        app_module._run_briefing_job(flask_app, bid, QC_START, QC_END)
+        login(client, 'admin', 'Admin1234!')
+        data = client.get(f'/admin/briefing/{bid}').get_json()
+        logout(client)
+        assert data == {'success': False, 'status': 'error', 'error': 'Claude odmówił.'}
+
+    def test_unexpected_exception_gives_generic_message(self, app, briefing_fixtures, monkeypatch):
+        import app as app_module
+        monkeypatch.setattr(briefing_service, 'call_claude',
+                            lambda payload, client=None: 1 / 0)
+        with app.app_context():
+            admin = User.query.filter_by(username='admin').first()
+            b = DailyBriefing(start_date=QC_START, end_date=QC_END, generated_by_user_id=admin.id,
+                              model_used='m', content='', status='running')
+            db.session.add(b)
+            db.session.commit()
+            bid = b.id
+        app_module._run_briefing_job(flask_app, bid, QC_START, QC_END)
+        with app.app_context():
+            row = db.session.get(DailyBriefing, bid)
+            assert row.status == 'error' and 'Nie udało się' in row.error_text
+
+    def test_stale_running_briefing_becomes_error(self, client, app, briefing_fixtures):
+        with app.app_context():
+            admin = User.query.filter_by(username='admin').first()
+            b = DailyBriefing(start_date=QC_START, end_date=QC_END, generated_by_user_id=admin.id,
+                              model_used='m', content='', status='running',
+                              generated_at=datetime.utcnow() - timedelta(minutes=30))
+            db.session.add(b)
+            db.session.commit()
+            bid = b.id
+        login(client, 'admin', 'Admin1234!')
+        data = client.get(f'/admin/briefing/{bid}').get_json()
+        logout(client)
+        assert data['status'] == 'error' and 'przerwane' in data['error']
+
+    def test_history_lists_only_finished_briefings(self, client, app, briefing_fixtures):
+        with app.app_context():
+            admin = User.query.filter_by(username='admin').first()
+            b = DailyBriefing(start_date=date(2001, 1, 1), end_date=date(2001, 1, 2),
+                              generated_by_user_id=admin.id, model_used='m', content='',
+                              status='running')
+            db.session.add(b)
+            db.session.commit()
+            bid = b.id
+        login(client, 'admin', 'Admin1234!')
+        html = client.get('/admin/stats').get_data(as_text=True)
+        logout(client)
+        assert f'<option value="{bid}">' not in html
+
+    def test_polling_script_present(self, client, briefing_fixtures):
+        login(client, 'admin', 'Admin1234!')
+        html = client.get('/admin/stats').get_data(as_text=True)
+        logout(client)
+        assert 'waitForBriefing' in html and 'data.pending' in html
+
+
+class TestAggregationSpeed:
+    def test_avg_grade_matches_per_report_score(self, app, briefing_fixtures):
+        with app.app_context():
+            result = briefing_service.aggregate_qc(QC_START, QC_END)
+            reports = Report.query.filter(Report.status == 'completed',
+                                          Report.title.in_(('Raport 1', 'Raport 2'))).all()
+            expected = round(sum(r.score['grade'] for r in reports) / len(reports), 2)
+            assert result['avg_score_grade'] == expected
+
+    def test_grade_rule_boundaries(self):
+        g = Report.grade_for_pct
+        assert [g(100), g(99), g(86), g(85), g(71), g(70), g(51), g(50), g(31), g(30), g(0)] == \
+            [6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]
+
+    def test_query_count_does_not_grow_with_reports(self, app, briefing_fixtures):
+        """Wcześniej r.score robiło zapytanie na każdą listę (kilkadziesiąt sekund dla kilku miesięcy)."""
+        from sqlalchemy import event
+        count = {'n': 0}
+
+        def counter(*a, **k):
+            count['n'] += 1
+        with app.app_context():
+            event.listen(db.engine, 'before_cursor_execute', counter)
+            try:
+                briefing_service.aggregate_qc(QC_START, QC_END)
+            finally:
+                event.remove(db.engine, 'before_cursor_execute', counter)
+        assert count['n'] <= 8        # stała liczba zapytań, niezależnie od liczby list

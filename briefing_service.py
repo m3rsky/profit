@@ -163,13 +163,22 @@ def aggregate_qc(start_date, end_date):
         .group_by(ReportItem.result).all()}
 
     durations = defaultdict(list)
-    grades = []
     for r in reports:
         if r.duration_seconds is not None:
             durations[r.report_type].append(r.duration_seconds)
-        score = r.score
-        if score is not None:
-            grades.append(score['grade'])
+
+    # Ocena każdej listy z jednego zapytania zamiast r.score na raport (to były tysiące zapytań
+    # i kilkadziesiąt sekund dla kilku miesięcy).
+    per_report = defaultdict(lambda: {'ok': 0, 'ng': 0})
+    for rid, result, cnt in (db.session.query(ReportItem.report_id, ReportItem.result,
+                                              func.count(ReportItem.id))
+                             .join(Report, Report.id == ReportItem.report_id)
+                             .filter(Report.status == 'completed', _day_expr >= start_str,
+                                     _day_expr <= end_str, ReportItem.result.in_(('ok', 'ng')))
+                             .group_by(ReportItem.report_id, ReportItem.result).all()):
+        per_report[rid][result] = cnt
+    grades = [Report.grade_for_pct(round(c['ok'] / (c['ok'] + c['ng']) * 100))
+              for c in per_report.values() if c['ok'] + c['ng']]
 
     avg_duration_seconds = {
         rtype: round(sum(vals) / len(vals)) for rtype, vals in durations.items() if vals

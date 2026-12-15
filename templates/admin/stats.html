@@ -425,13 +425,43 @@ document.addEventListener('DOMContentLoaded', () => {
           briefingContent.innerHTML = '<p class="ng-modal-empty">' + escHtml(data.error || 'Nie wygenerowano briefingu. Spróbuj ponownie.') + '</p>';
           return;
         }
-        renderBriefing(data.briefing);
+        if (data.pending) {
+          await waitForBriefing(data.id);
+        } else {
+          renderBriefing(data.briefing);
+        }
       } catch (err) {
         briefingContent.innerHTML = '<p class="ng-modal-empty">Błąd połączenia podczas generowania briefingu.</p>';
       } finally {
         briefingBtn.disabled = false;
       }
     });
+  }
+
+  /* Generowanie trwa w tle na serwerze: odpytujemy co 3 s (do ok. 10 minut), krótkie błędy sieci nie przerywają. */
+  async function waitForBriefing(id) {
+    const started = Date.now();
+    let failures = 0;
+    while (Date.now() - started < 10 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 3000));
+      const sec = Math.round((Date.now() - started) / 1000);
+      briefingContent.innerHTML = '<p class="ng-modal-loading"><i class="bi bi-hourglass-split"></i> Generowanie briefingu… ' + sec + ' s</p>';
+      try {
+        const res = await fetch('/admin/briefing/' + encodeURIComponent(id), { cache: 'no-store' });
+        const data = await res.json();
+        failures = 0;
+        if (data.status === 'running') continue;
+        if (!data.success) {
+          briefingContent.innerHTML = '<p class="ng-modal-empty">' + escHtml(data.error || 'Nie wygenerowano briefingu.') + '</p>';
+          return;
+        }
+        renderBriefing(data.briefing);
+        return;
+      } catch (err) {
+        if (++failures >= 5) break;
+      }
+    }
+    briefingContent.innerHTML = '<p class="ng-modal-empty">Nie udało się pobrać wyniku. Odśwież stronę i wybierz briefing z historii.</p>';
   }
 
   if (briefingHistory) {

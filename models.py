@@ -302,13 +302,18 @@ class Report(db.Model):
         if scored == 0:
             return None
         pct = round(s['ok'] / scored * 100)
-        if pct == 100:  grade = 6
-        elif pct >= 86: grade = 5
-        elif pct >= 71: grade = 4
-        elif pct >= 51: grade = 3
-        elif pct >= 31: grade = 2
-        else:           grade = 1
-        return {'pct': pct, 'grade': grade, 'ok': s['ok'], 'scored': scored, 'na': s['na']}
+        return {'pct': pct, 'grade': Report.grade_for_pct(pct), 'ok': s['ok'], 'scored': scored,
+                'na': s['na']}
+
+    @staticmethod
+    def grade_for_pct(pct):
+        """Ocena 1-6 z odsetka punktów OK (wspólna reguła dla raportu i statystyk zbiorczych)."""
+        if pct == 100:  return 6
+        if pct >= 86:   return 5
+        if pct >= 71:   return 4
+        if pct >= 51:   return 3
+        if pct >= 31:   return 2
+        return 1
 
     @property
     def lock_active(self):
@@ -423,6 +428,8 @@ class DailyBriefing(db.Model):
     raw_aggregated_data  = db.Column(db.Text, nullable=True)
     pdf_filename         = db.Column(db.String(256), nullable=True)
     public_token         = db.Column(db.String(64), unique=True, nullable=True)  # link bez logowania
+    status               = db.Column(db.String(16), default='done')   # running | done | error
+    error_text           = db.Column(db.String(300), nullable=True)
 
     generated_by = db.relationship('User', foreign_keys=[generated_by_user_id])
 

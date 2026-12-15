@@ -4,6 +4,7 @@ import csv
 import json
 import uuid
 import secrets
+import threading
 import logging
 import markdown
 from io import StringIO
@@ -1725,6 +1726,7 @@ def admin_stats():
     total_users       = User.query.count()
 
     recent_briefings = (DailyBriefing.query
+                        .filter(DailyBriefing.status == 'done')
                         .order_by(DailyBriefing.generated_at.desc())
                         .limit(10).all())
 
@@ -1816,46 +1818,87 @@ def admin_briefing_generate():
     if not app.config.get('ANTHROPIC_API_KEY'):
         return jsonify({'success': False, 'error': 'Usługa AI nie jest skonfigurowana (brak klucza API). Zgłoś to administratorowi.'}), 400
 
-    payload = briefing_service.generate_briefing_payload(start_date, end_date)
-
-    try:
-        result = briefing_service.call_claude(payload)
-    except anthropic.RateLimitError:
-        return jsonify({'success': False, 'error': 'Przekroczono limit zapytań do Claude API. Spróbuj ponownie za chwilę.'}), 502
-    except anthropic.AuthenticationError:
-        app.logger.error('Briefing: błąd autoryzacji Claude API (nieprawidłowy klucz)')
-        return jsonify({'success': False, 'error': 'Błąd konfiguracji usługi AI. Skontaktuj się z administratorem systemu.'}), 502
-    except anthropic.APIConnectionError:
-        return jsonify({'success': False, 'error': 'Brak połączenia z Claude API.'}), 502
-    except anthropic.APIStatusError as e:
-        app.logger.error('Briefing: błąd Claude API status=%s', e.status_code)
-        return jsonify({'success': False, 'error': 'Usługa AI zwróciła błąd. Spróbuj ponownie później.'}), 502
-    except briefing_service.BriefingGenerationError as e:
-        return jsonify({'success': False, 'error': str(e)}), 502
-
     briefing = DailyBriefing(
         start_date=start_date, end_date=end_date,
         generated_by_user_id=current_user.id,
-        model_used=result['model'],
-        input_token_count=result['input_tokens'],
-        output_token_count=result['output_tokens'],
-        content=result['content'],
-        raw_aggregated_data=json.dumps(payload, ensure_ascii=False),
+        model_used=briefing_service.MODEL_NAME, content='', status='running',
     )
     db.session.add(briefing)
     db.session.commit()
-
     _audit('briefing_generated', 'DailyBriefing', briefing.id,
-          f'{start_date.isoformat()}..{end_date.isoformat()}')
+           f'{start_date.isoformat()}..{end_date.isoformat()}')
 
-    return jsonify({'success': True, 'briefing': _briefing_to_dict(briefing)})
+    if app.testing:
+        _run_briefing_job(app, briefing.id, start_date, end_date)
+        db.session.refresh(briefing)
+        if briefing.status == 'error':
+            return jsonify({'success': False, 'error': briefing.error_text}), 502
+        return jsonify({'success': True, 'briefing': _briefing_to_dict(briefing)})
+
+    # Analiza trwa kilkadziesiąt sekund, a serwer przerywa długie żądania (po ok. 30 s przeglądarka
+    # dostaje błąd połączenia), więc liczymy w tle, a ekran odpytuje GET /admin/briefing/<id>.
+    threading.Thread(target=_run_briefing_job, args=(app, briefing.id, start_date, end_date),
+                     daemon=True).start()
+    return jsonify({'success': True, 'pending': True, 'id': briefing.id}), 202
+
+
+_BRIEFING_STALE_MINUTES = 10
+
+
+def _run_briefing_job(flask_app, briefing_id, start_date, end_date):
+    """Buduje dane, wywołuje Claude i zapisuje wynik (status done) albo komunikat błędu (error)."""
+    with flask_app.app_context():
+        briefing = db.session.get(DailyBriefing, briefing_id)
+        if briefing is None:
+            return
+        error = None
+        try:
+            payload = briefing_service.generate_briefing_payload(start_date, end_date)
+            result = briefing_service.call_claude(payload)
+            briefing.model_used = result['model']
+            briefing.input_token_count = result['input_tokens']
+            briefing.output_token_count = result['output_tokens']
+            briefing.content = result['content']
+            briefing.raw_aggregated_data = json.dumps(payload, ensure_ascii=False)
+            briefing.status = 'done'
+        except anthropic.RateLimitError:
+            error = 'Przekroczono limit zapytań do Claude API. Spróbuj ponownie za chwilę.'
+        except anthropic.AuthenticationError:
+            flask_app.logger.error('Briefing: błąd autoryzacji Claude API (nieprawidłowy klucz)')
+            error = 'Błąd konfiguracji usługi AI. Skontaktuj się z administratorem systemu.'
+        except anthropic.APIConnectionError:
+            error = 'Brak połączenia z Claude API.'
+        except anthropic.APIStatusError as e:
+            flask_app.logger.error('Briefing: błąd Claude API status=%s', e.status_code)
+            error = 'Usługa AI zwróciła błąd. Spróbuj ponownie później.'
+        except briefing_service.BriefingGenerationError as e:
+            error = str(e)
+        except Exception:
+            flask_app.logger.exception('Briefing: nieoczekiwany błąd generowania')
+            error = 'Nie udało się wygenerować briefingu. Spróbuj ponownie.'
+        if error:
+            db.session.rollback()
+            briefing = db.session.get(DailyBriefing, briefing_id)
+            briefing.status = 'error'
+            briefing.error_text = error
+        db.session.commit()
 
 
 @app.route('/admin/briefing/<int:briefing_id>')
 @login_required
 def admin_briefing_detail(briefing_id):
     briefing = get_or_404(DailyBriefing, briefing_id)
-    resp = jsonify({'success': True, 'briefing': _briefing_to_dict(briefing)})
+    if briefing.status == 'running':
+        age = datetime.now(UTC).replace(tzinfo=None) - briefing.generated_at.replace(tzinfo=None)
+        if age > timedelta(minutes=_BRIEFING_STALE_MINUTES):      # proces padł w trakcie
+            briefing.status, briefing.error_text = 'error', 'Generowanie zostało przerwane. Spróbuj ponownie.'
+            db.session.commit()
+    if briefing.status == 'running':
+        resp = jsonify({'success': True, 'status': 'running'})
+    elif briefing.status == 'error':
+        resp = jsonify({'success': False, 'status': 'error', 'error': briefing.error_text})
+    else:
+        resp = jsonify({'success': True, 'status': 'done', 'briefing': _briefing_to_dict(briefing)})
     resp.headers['Cache-Control'] = 'no-store'
     resp.headers['X-LiteSpeed-Cache-Control'] = 'no-cache'
     return resp
@@ -3423,6 +3466,14 @@ def _migrate_schema():
                 except Exception as exc:
                     conn.rollback()
                     app.logger.warning('Nie usunięto kolumny per_unit z product_components: %s', exc)
+        if 'daily_briefings' in insp.get_table_names():
+            cols = [c['name'] for c in insp.get_columns('daily_briefings')]
+            if 'status' not in cols:
+                conn.execute(text("ALTER TABLE daily_briefings ADD COLUMN status VARCHAR(16) DEFAULT 'done'"))
+                conn.commit()
+            if 'error_text' not in cols:
+                conn.execute(text('ALTER TABLE daily_briefings ADD COLUMN error_text VARCHAR(300)'))
+                conn.commit()
         if 'department_employees' in insp.get_table_names():
             cols = [c['name'] for c in insp.get_columns('department_employees')]
             if 'token' not in cols:
