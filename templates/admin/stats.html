@@ -314,8 +314,75 @@ document.addEventListener('DOMContentLoaded', () => {
   const briefingCopyBtn = document.getElementById('briefing-copy-link-btn');
   let   briefingPublicUrl = '';
 
+  let briefingCharts = [];
+
+  function fmtChartValue(v, unit) {
+    if (v === null || v === undefined) return '-';
+    const n = Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 1 });
+    return unit === '%' ? n + ' %' : (unit === 'min' ? n + ' min' : n);
+  }
+
+  function kpiHtml(kpis) {
+    if (!kpis || !kpis.length) return '';
+    return '<div class="briefing-kpis">' + kpis.map(k =>
+      '<div class="briefing-kpi">'
+      + '<div class="briefing-kpi-value">' + escHtml(k.value) + '</div>'
+      + '<div class="briefing-kpi-label">' + escHtml(k.label) + '</div>'
+      + '<div class="briefing-kpi-change briefing-kpi-change--' + escHtml(k.tone) + '">'
+      + (k.change === 'brak porównania' ? '' : 'vs poprzedni okres: ') + escHtml(k.change)
+      + (k.previous ? ' (było: ' + escHtml(k.previous) + ')' : '') + '</div></div>'
+    ).join('') + '</div>';
+  }
+
+  function chartBlockHtml(c, i) {
+    const rows = c.table.rows.map(r => '<tr>' + r.map(x => '<td>' + escHtml(x) + '</td>').join('') + '</tr>').join('');
+    return '<div class="briefing-chart">'
+      + '<div class="briefing-chart-title">Wykres ' + c.nr + '. ' + escHtml(c.title) + '</div>'
+      + '<div class="briefing-chart-canvas" id="bc-wrap-' + i + '"><canvas id="bc-' + i + '"></canvas></div>'
+      + (c.note ? '<div class="briefing-chart-note">' + escHtml(c.note) + '</div>' : '')
+      + '<div class="briefing-chart-table"><table class="data-table"><thead><tr>'
+      + c.table.headers.map(h => '<th>' + escHtml(h) + '</th>').join('')
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  }
+
+  function drawBriefingCharts(charts) {
+    briefingCharts.forEach(ch => ch.destroy());
+    briefingCharts = [];
+    if (typeof Chart === 'undefined') return;
+    charts.forEach((c, i) => {
+      const canvas = document.getElementById('bc-' + i);
+      if (!canvas) return;
+      const horizontal = c.kind === 'hbar';
+      document.getElementById('bc-wrap-' + i).style.height =
+        (horizontal ? 40 + 30 * c.labels.length : 250) + 'px';
+      const s = c.series[0];
+      const valueAxis = { beginAtZero: true, grid: { color: '#dde3ea' },
+        ticks: { precision: 0, callback: v => fmtChartValue(v, c.unit) } };
+      if (c.unit === '%') valueAxis.ticks.precision = 1;
+      const labelAxis = { grid: { display: false },
+        ticks: { autoSkip: !horizontal, maxRotation: 50, minRotation: 0 } };
+      briefingCharts.push(new Chart(canvas, {
+        type: c.kind === 'line' ? 'line' : 'bar',
+        data: { labels: c.labels, datasets: [{
+          label: s.name, data: s.values, backgroundColor: s.color, borderColor: s.color,
+          borderRadius: c.kind === 'line' ? 0 : 3, maxBarThickness: 28, spanGaps: true,
+          tension: 0.2, pointRadius: 3, borderWidth: 2 }] },
+        options: {
+          indexAxis: horizontal ? 'y' : 'x', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false },
+            tooltip: { callbacks: { label: ctx => s.name + ': ' + fmtChartValue(ctx.parsed[horizontal ? 'x' : 'y'], c.unit) } } },
+          scales: horizontal ? { x: valueAxis, y: labelAxis } : { x: labelAxis, y: valueAxis }
+        }
+      }));
+    });
+  }
+
   function renderBriefing(b) {
-    briefingContent.innerHTML = b.content_html;
+    const charts = b.charts || [];
+    briefingContent.innerHTML = kpiHtml(b.kpis) + b.content_html
+      + (charts.length ? '<div class="briefing-charts-title">Wykresy i dane</div>'
+          + charts.map(chartBlockHtml).join('') : '');
+    drawBriefingCharts(charts);
     if (briefingPdfBtn) {
       briefingPdfBtn.href = '/admin/briefing/' + encodeURIComponent(b.id) + '/pdf';
       briefingPdfBtn.hidden = false;

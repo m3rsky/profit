@@ -1901,8 +1901,10 @@ def public_briefing_pdf(token):
 
 _BRIEFING_SECTION_STYLES = {
     'Podsumowanie':       ('bi-clipboard-data',      'blue'),
+    'Co się poprawiło':   ('bi-graph-up-arrow',      'ok'),
+    'Co się pogorszyło':  ('bi-graph-down-arrow',    'bad'),
     'Anomalie i trendy':  ('bi-exclamation-triangle', 'warn'),
-    'Priorytety':         ('bi-flag',                 'ok'),
+    'Priorytety':         ('bi-flag',                 'blue'),
 }
 
 
@@ -1933,9 +1935,24 @@ def _get_or_create_public_token(briefing):
     return briefing.public_token
 
 
+def _briefing_visuals(briefing):
+    """Wskaźniki i wykresy z zapisanych danych briefingu (stary briefing bez nich: puste listy)."""
+    import briefing_charts
+    try:
+        payload = json.loads(briefing.raw_aggregated_data or '{}')
+    except ValueError:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    return briefing_charts.build_kpis(payload), briefing_charts.build_charts(payload)
+
+
 def _briefing_to_dict(briefing):
     token = _get_or_create_public_token(briefing)
+    kpis, charts = _briefing_visuals(briefing)
     return {
+        'kpis': kpis,
+        'charts': charts,
         'id': briefing.id,
         'start_date': briefing.start_date.isoformat(),
         'end_date': briefing.end_date.isoformat(),

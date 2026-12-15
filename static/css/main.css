@@ -629,6 +629,26 @@ body.dark .badge-warning  { box-shadow: 0 0 8px rgba(251,191,36,.15); }
 .briefing-section--warn    .briefing-section-title { background: var(--warn-bg);    color: var(--warn-text); }
 .briefing-section--ok      .briefing-section-title { background: var(--ok-bg);      color: var(--ok-text); }
 .briefing-section--neutral .briefing-section-title { background: var(--neutral-bg); color: var(--neutral-text); }
+.briefing-section--bad     .briefing-section-title { background: var(--danger-bg); color: var(--danger-text, var(--error)); }
+
+/* Wskaźniki i wykresy briefingu */
+.briefing-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-sm, 8px); }
+.briefing-kpi { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; background: var(--card-bg); }
+.briefing-kpi-value { font-size: 1.5rem; font-weight: 700; color: #1a5276; line-height: 1.2; }
+.briefing-kpi-label { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+.briefing-kpi-change { font-size: 0.78rem; font-weight: 700; margin-top: 4px; }
+.briefing-kpi-change--good { color: #17623A; }
+.briefing-kpi-change--bad { color: #B3261E; }
+.briefing-kpi-change--neutral, .briefing-kpi-change--none { color: var(--text-muted); }
+.briefing-charts-title { font-weight: 700; color: #1a5276; font-size: 1.05rem; margin-top: var(--sp-sm, 8px); }
+.briefing-chart { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card-bg); padding: 12px 14px; min-width: 0; }
+.briefing-chart-title { font-weight: 700; font-size: 0.92rem; color: #1a5276; margin-bottom: 8px; }
+.briefing-chart-canvas { position: relative; width: 100%; }
+.briefing-chart-note { font-size: 0.78rem; color: var(--text-muted); font-style: italic; margin-top: 6px; }
+.briefing-chart-table { margin-top: 8px; max-height: 260px; overflow: auto; }
+.briefing-chart-table table { font-size: 0.82rem; min-width: 460px; }
+.briefing-chart-table td:first-child { min-width: 150px; }
+.briefing-chart-table th, .briefing-chart-table td { white-space: normal; }
 
 /* ── Utility text colours & alignment ── */
 .text-muted     { color: var(--text-muted) !important; }

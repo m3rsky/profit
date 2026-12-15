@@ -27,6 +27,11 @@ def briefing_fixtures(app):
         admin = User.query.filter_by(username='admin').first()
         oper  = User.query.filter_by(username='oper').first()
 
+        if QARReport.query.filter_by(number='RP-BRIEF-0001').first():
+            # fixture jest współdzielona z test_briefing_wykresy.py (ta sama baza sesji testów)
+            yield {'oper_username': oper.username, 'employee_name': 'Pracownik Testowy'}
+            return
+
         tmpl = ChecklistTemplate(name='Briefing szablon', is_active=True, template_type='kontroler')
         db.session.add(tmpl)
         db.session.flush()

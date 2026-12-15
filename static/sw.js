@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'psh-qc-v18';
+const CACHE_VERSION = 'psh-qc-v19';
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const ALL_CACHES    = [STATIC_CACHE];
 

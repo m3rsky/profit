@@ -419,9 +419,114 @@ def _build_photo_table(items, upload_folder, content_width):
 
 _BRIEFING_SECTION_COLORS = {
     'Podsumowanie':       PRIMARY,
+    'Co się poprawiło':   SUCCESS,
+    'Co się pogorszyło':  ERROR,
     'Anomalie i trendy':  colors.HexColor('#b7791f'),
-    'Priorytety':         SUCCESS,
+    'Priorytety':         SECONDARY,
 }
+
+_KPI_TONE_COLORS = {
+    'good': colors.HexColor('#17623A'), 'bad': colors.HexColor('#B3261E'),
+    'neutral': colors.HexColor('#4A586A'), 'none': colors.HexColor('#4A586A'),
+}
+
+
+def _briefing_payload(briefing):
+    """Zapisane dane briefingu (zanonimizowany payload) albo {} dla starego/uszkodzonego wpisu."""
+    import json
+    try:
+        data = json.loads(briefing.raw_aggregated_data or '{}')
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _briefing_kpi_table(kpis, content_width):
+    """Wiersz kafelków wskaźników: wartość, nazwa i zmiana względem poprzedniego okresu."""
+    cells = []
+    for k in kpis:
+        change_color = _KPI_TONE_COLORS.get(k['tone'], DARK)
+        cells.append([
+            Paragraph(k['value'], _s(size=15, bold=True, color=PRIMARY, align=1, after=1)),
+            Paragraph(k['label'], _s(size=7, color=colors.HexColor('#4A586A'), align=1, after=2)),
+            Paragraph(('vs poprzedni okres: ' if k['change'] != 'brak porównania' else '') + k['change'],
+                      _s(size=7, bold=True, color=change_color, align=1)),
+        ])
+    table = Table([cells], colWidths=[content_width / len(cells)] * len(cells))
+    table.setStyle(TableStyle([
+        ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD3DC')),
+        ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD3DC')),
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#F7F9FC')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+    ]))
+    return table
+
+
+def _briefing_chart_block(chart, content_width):
+    """Tytuł, wykres i tabela z danymi jednego wykresu (trzymane razem na stronie)."""
+    from briefing_pdf_charts import chart_drawing
+    from reportlab.platypus import KeepTogether
+    head = _s(size=7, bold=True, color=colors.HexColor('#4A586A'))
+    cell = _s(size=7)
+    parts = [
+        Paragraph(f'Wykres {chart["nr"]}. {chart["title"]}', _s(size=10, bold=True, color=PRIMARY, after=3)),
+        chart_drawing(chart, content_width),
+    ]
+    if chart.get('note'):
+        parts.append(Paragraph(chart['note'], _s(size=7, italic=True, color=colors.HexColor('#4A586A'), after=2)))
+    headers, rows = chart['table']['headers'], chart['table']['rows']
+    # długie tabele szeregów czasowych zawijamy w kilka kolumn obok siebie
+    groups = 1
+    if len(rows) > 12:
+        groups = 3 if len(headers) <= 2 else 2 if len(headers) <= 4 else 1
+    per = -(-len(rows) // groups) if rows else 0
+    chunks = [rows[i * per:(i + 1) * per] for i in range(groups)]
+    gap = 1 if groups > 1 else 0
+    data = [[Paragraph(h, head) for _ in range(groups) for h in headers + [''] * gap]]
+    for r in range(per):
+        line = []
+        for ch in chunks:
+            cells = ch[r] if r < len(ch) else [''] * len(headers)
+            line += [Paragraph(_md_inline(str(c)), cell) for c in cells] + [''] * gap
+        data.append(line)
+    if gap:
+        data = [row[:-1] for row in data]
+    ncols = len(data[0])
+    width_per_group = (content_width - (groups - 1) * 4 * mm) / groups
+    if headers[0] == '#':
+        base = [7 * mm, width_per_group * 0.46] + [(width_per_group - 7 * mm - width_per_group * 0.46) / (len(headers) - 2)] * (len(headers) - 2)
+    elif len(headers) > 3:
+        first = width_per_group * 0.34
+        base = [first] + [(width_per_group - first) / (len(headers) - 1)] * (len(headers) - 1)
+    else:
+        first = width_per_group * (0.5 if groups == 1 else 0.4)
+        base = [first] + [(width_per_group - first) / (len(headers) - 1)] * (len(headers) - 1)
+    widths = []
+    for g in range(groups):
+        widths += base + ([4 * mm] if g < groups - 1 else [])
+    table = Table(data, colWidths=widths, repeatRows=1)
+    style = [
+        ('TOPPADDING', (0, 0), (-1, -1), 2), ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+        ('LINEBELOW', (0, 0), (-1, 0), 0.8, colors.HexColor('#bbbbbb')),
+        ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
+    ]
+    step = len(headers) + gap
+    for g in range(groups):
+        c0 = g * step
+        style.append(('BACKGROUND', (c0, 0), (c0 + len(headers) - 1, 0), colors.HexColor('#F7F9FC')))
+        style.append(('LINEBELOW', (c0, 1), (c0 + len(headers) - 1, -2), 0.3, colors.HexColor('#e0e0e0')))
+        if g < groups - 1:
+            gc = c0 + len(headers)
+            style.append(('LEFTPADDING', (gc, 0), (gc, -1), 0))
+            style.append(('RIGHTPADDING', (gc, 0), (gc, -1), 0))
+    table.setStyle(TableStyle(style))
+    parts.append(table)
+    parts.append(Spacer(1, 6 * mm))
+    # krótka tabela zostaje z wykresem na jednej stronie, długą wolno podzielić
+    return KeepTogether(parts) if per <= 14 else parts
 
 
 def _md_inline(text):
@@ -518,7 +623,14 @@ def build_briefing_pdf_bytes(briefing):
     story.append(HRFlowable(width='100%', thickness=1.5, color=PRIMARY,
                             spaceBefore=6, spaceAfter=10))
 
-    # ── Sekcje briefingu (## Podsumowanie / ## Anomalie i trendy / ## Priorytety) ──
+    payload = _briefing_payload(briefing)
+    import briefing_charts
+    kpis = briefing_charts.build_kpis(payload)
+    if kpis:
+        story.append(_briefing_kpi_table(kpis, content_width))
+        story.append(Spacer(1, 6 * mm))
+
+    # ── Sekcje briefingu (Podsumowanie, Co się poprawiło, Co się pogorszyło, Anomalie, Priorytety) ──
     body_style   = _s(size=9.5, after=6)
     bullet_style = _s(size=9.5, after=4, indent=4 * mm)
 
@@ -535,6 +647,15 @@ def build_briefing_pdf_bytes(briefing):
                                 spaceBefore=0, spaceAfter=4))
         story.extend(_md_block_flowables(body, body_style, bullet_style))
         story.append(Spacer(1, 5 * mm))
+
+    # ── Wykresy z tabelami danych ────────────────────────────────────────────
+    charts = briefing_charts.build_charts(payload)
+    if charts:
+        story.append(HRFlowable(width='100%', thickness=1.5, color=PRIMARY, spaceBefore=2, spaceAfter=6))
+        story.append(Paragraph('Wykresy i dane', _s(size=12, bold=True, color=PRIMARY, after=6)))
+        for chart in charts:
+            block = _briefing_chart_block(chart, content_width)
+            story.extend(block if isinstance(block, list) else [block])
 
     # ── Stopka ───────────────────────────────────────────────────────────────
     story.append(HRFlowable(width='100%', thickness=0.5, color=colors.grey,
